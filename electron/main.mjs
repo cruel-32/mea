@@ -183,6 +183,7 @@ async function createWindow() {
   }
 
   const isMac = process.platform === 'darwin';
+  const appIconPath = path.join(ROOT_DIR, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -190,6 +191,7 @@ async function createWindow() {
     minWidth: 1024,
     minHeight: 680,
     title: 'MEA Studio — Physics-Assisted 3D Animation',
+    icon: fs.existsSync(appIconPath) ? appIconPath : undefined,
     backgroundColor: '#111318',
     frame: isMac ? true : false,
     titleBarStyle: isMac ? 'hiddenInset' : 'hidden',

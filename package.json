@@ -1,7 +1,7 @@
 {
   "name": "mea-studio",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Open-source physics-assisted 3D keyframe animation studio with local MCP AI control",
   "author": "cruel-32",
   "license": "MIT",
@@ -27,10 +27,13 @@
       "dist/**/*",
       "electron/**/*",
       "mcp/**/*",
+      "build/icon.ico",
+      "build/icon.png",
       "package.json"
     ],
     "win": {
-      "signAndEditExecutable": false,
+      "icon": "build/icon.ico",
+      "signExecutable": false,
       "target": [
         "nsis",
         "portable"
@@ -39,12 +42,15 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
       "artifactName": "MEA.Studio.Setup.${version}.${ext}"
     },
     "portable": {
       "artifactName": "MEA.Studio.${version}.${ext}"
     },
     "mac": {
+      "icon": "build/icon.png",
       "category": "public.app-category.graphics-design",
       "target": [
         "dmg",

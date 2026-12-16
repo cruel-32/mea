@@ -57,7 +57,7 @@ import { ReleaseUpdateInfo, UpdateModal } from './components/UpdateModal';
 import { executeMcpTool, McpStudioContext } from './engine/mcpBridgeClient';
 import { Language, TRANSLATIONS } from './i18n';
 
-const APP_VERSION = '0.1.1';
+const APP_VERSION = '0.1.2';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/cruel-32/mea/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/cruel-32/mea/releases/latest';
 
