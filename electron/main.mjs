@@ -1,5 +1,4 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron';
-import { spawn } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -337,18 +336,16 @@ app.whenReady().then(() => {
       activeUpdateAbort = null;
       sendProgress({ status: 'launching', percent: 100, receivedBytes, totalBytes });
 
-      // Launch downloaded installer/executable, schedule temp file cleanup after exit, and quit current app
-      if (process.platform === 'win32') {
-        const escaped = destPath.replace(/'/g, "''");
-        const psCmd = `Start-Process -FilePath '${escaped}' -Wait; Remove-Item -LiteralPath '${escaped}' -Force -ErrorAction SilentlyContinue`;
-        const child = spawn(
-          'powershell.exe',
-          ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psCmd],
-          { detached: true, stdio: 'ignore' }
-        );
-        child.unref();
-      } else {
-        await shell.openPath(destPath);
+      // Give Windows Defender / filesystem a brief moment to release the freshly written file
+      await new Promise((resolve) => setTimeout(resolve, 250));
+
+      // Use Electron's native ShellExecute (shell.openPath) so Windows properly surfaces
+      // SmartScreen / UAC / NSIS installer UI in the foreground instead of a hidden shell.
+      // Temp installer cleanup runs automatically on next app startup via cleanupOldUpdateFiles().
+      const openErr = await shell.openPath(destPath);
+      if (openErr) {
+        shell.showItemInFolder(destPath);
+        throw new Error(`Could not launch installer automatically: ${openErr}`);
       }
 
       setTimeout(() => {
@@ -357,7 +354,7 @@ app.whenReady().then(() => {
           embeddedServer = null;
         }
         app.quit();
-      }, 450);
+      }, 900);
 
       return { ok: true, filePath: destPath };
     } catch (err) {
