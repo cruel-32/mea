@@ -8,6 +8,7 @@ interface OutlinerPanelProps {
   rig: LoadedRig | null;
   selectedJointId: string | null;
   onSelectJoint: (id: string) => void;
+  width?: number;
   t: Translations;
 }
 
@@ -15,11 +16,13 @@ export const OutlinerPanel: React.FC<OutlinerPanelProps> = ({
   rig,
   selectedJointId,
   onSelectJoint,
+  width,
   t,
 }) => {
+  const style = width ? { width: `${width}px` } : undefined;
   if (!rig) {
     return (
-      <aside className="panel panel-left">
+      <aside className="panel panel-left" style={style}>
         <div className="panel-header">
           <span className="header-with-help">
             {t.rigOutliner}
@@ -67,7 +70,7 @@ export const OutlinerPanel: React.FC<OutlinerPanelProps> = ({
   };
 
   return (
-    <aside className="panel panel-left">
+    <aside className="panel panel-left" style={style}>
       <div className="panel-header">
         <span className="header-with-help">
           {t.rigOutliner}

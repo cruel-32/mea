@@ -21,6 +21,7 @@ interface InspectorPanelProps {
   onUpdatePhysicsSettings: (patch: Partial<PhysicsSettings>) => void;
   onApplyBallisticPhysics: () => void;
   statusMessage: string | null;
+  width?: number;
   t: Translations;
 }
 
@@ -35,6 +36,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onUpdatePhysicsSettings,
   onApplyBallisticPhysics,
   statusMessage,
+  width,
   t,
 }) => {
   const joint = rig && selectedJointId ? rig.joints.get(selectedJointId) : null;
@@ -73,7 +75,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         : t.statusAirborne;
 
   return (
-    <aside className="panel panel-right">
+    <aside className="panel panel-right" style={width ? { width: `${width}px` } : undefined}>
       <div className="panel-header">
         <span>{t.inspectorTitle}</span>
       </div>

@@ -2,15 +2,19 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpCircle,
+  Copy,
   Cpu,
   Download,
   FileBox,
   Globe,
   Languages,
+  Minus,
   Move,
   Orbit,
   Rotate3D,
+  Square,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   AnimationClipData,
@@ -53,7 +57,7 @@ import { ReleaseUpdateInfo, UpdateModal } from './components/UpdateModal';
 import { executeMcpTool, McpStudioContext } from './engine/mcpBridgeClient';
 import { Language, TRANSLATIONS } from './i18n';
 
-const APP_VERSION = '0.1.0';
+const APP_VERSION = '0.1.1';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/cruel-32/mea/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/cruel-32/mea/releases/latest';
 
@@ -113,6 +117,12 @@ export const App: React.FC = () => {
   const [mcpConnected, setMcpConnected] = useState<boolean>(false);
   const [mcpModalOpen, setMcpModalOpen] = useState<boolean>(false);
   const [updateModalOpen, setUpdateModalOpen] = useState<boolean>(false);
+  const [isMaximized, setIsMaximized] = useState<boolean>(false);
+  const [leftPanelWidth, setLeftPanelWidth] = useState<number>(235);
+  const [rightPanelWidth, setRightPanelWidth] = useState<number>(275);
+  const [resizingSide, setResizingSide] = useState<'left' | 'right' | null>(null);
+  const isElectronWin = Boolean(window.meaWindow?.isElectron && window.meaWindow.platform !== 'darwin');
+  const isElectronMac = Boolean(window.meaWindow?.isElectron && window.meaWindow.platform === 'darwin');
   const [updateInfo, setUpdateInfo] = useState<ReleaseUpdateInfo>({
     currentVersion: APP_VERSION,
     latestVersion: null,
@@ -265,6 +275,45 @@ export const App: React.FC = () => {
   useEffect(() => {
     void checkForUpdates();
   }, [checkForUpdates]);
+
+  useEffect(() => {
+    const bridge = window.meaWindow;
+    if (!bridge?.isElectron) return;
+    void bridge.isMaximized().then(setIsMaximized);
+    return bridge.onMaximizedChange(setIsMaximized);
+  }, []);
+
+  const startResize = useCallback(
+    (side: 'left' | 'right', e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const initialWidth = side === 'left' ? leftPanelWidth : rightPanelWidth;
+      setResizingSide(side);
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+
+      const onMove = (moveEvent: PointerEvent) => {
+        const dx = moveEvent.clientX - startX;
+        if (side === 'left') {
+          setLeftPanelWidth(Math.max(150, Math.min(460, initialWidth + dx)));
+        } else {
+          setRightPanelWidth(Math.max(200, Math.min(480, initialWidth - dx)));
+        }
+      };
+
+      const onUp = () => {
+        setResizingSide(null);
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [leftPanelWidth, rightPanelWidth]
+  );
 
   const selectClipByIndex = useCallback(
     (idx: number) => {
@@ -620,7 +669,7 @@ export const App: React.FC = () => {
   return (
     <div className="studio-shell">
       {/* Top Toolbar */}
-      <header className="top-toolbar">
+      <header className={`top-toolbar ${isElectronMac ? 'electron-mac' : ''}`}>
         <div className="toolbar-brand">
           <Activity size={17} className="brand-icon" />
           <span className="brand-name">MEA Studio</span>
@@ -825,7 +874,11 @@ export const App: React.FC = () => {
             </button>
             <HelpTip text={t.help.exportJson} />
           </span>
+        </div>
 
+        <div className="toolbar-divider" />
+
+        <div className="toolbar-group toolbar-group-system">
           <span className="tool-with-help">
             <button
               type="button"
@@ -877,6 +930,43 @@ export const App: React.FC = () => {
             </div>
             <HelpTip text={t.help.language} />
           </span>
+
+          {isElectronWin && (
+            <div className="window-controls" role="group" aria-label="Window Controls">
+              <button
+                type="button"
+                className="win-btn"
+                onClick={() => void window.meaWindow?.minimize()}
+                title={lang === 'ko' ? '최소화' : 'Minimize'}
+              >
+                <Minus size={13} />
+              </button>
+              <button
+                type="button"
+                className="win-btn"
+                onClick={() => void window.meaWindow?.toggleMaximize()}
+                title={
+                  isMaximized
+                    ? lang === 'ko'
+                      ? '이전 크기로 복원'
+                      : 'Restore'
+                    : lang === 'ko'
+                      ? '최대화'
+                      : 'Maximize'
+                }
+              >
+                {isMaximized ? <Copy size={11} /> : <Square size={11} />}
+              </button>
+              <button
+                type="button"
+                className="win-btn win-close"
+                onClick={() => void window.meaWindow?.close()}
+                title={lang === 'ko' ? '닫기' : 'Close'}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -886,7 +976,17 @@ export const App: React.FC = () => {
           rig={rig}
           selectedJointId={selectedJointId}
           onSelectJoint={setSelectedJointId}
+          width={leftPanelWidth}
           t={t}
+        />
+
+        <div
+          className={`panel-resizer ${resizingSide === 'left' ? 'active' : ''}`}
+          role="separator"
+          aria-orientation="vertical"
+          title={lang === 'ko' ? '드래그하여 너비 조절 (더블클릭: 기본 크기)' : 'Drag to resize (double-click to reset)'}
+          onPointerDown={(e) => startResize('left', e)}
+          onDoubleClick={() => setLeftPanelWidth(235)}
         />
 
         <main className="viewport-stage">
@@ -920,6 +1020,15 @@ export const App: React.FC = () => {
           </div>
         </main>
 
+        <div
+          className={`panel-resizer ${resizingSide === 'right' ? 'active' : ''}`}
+          role="separator"
+          aria-orientation="vertical"
+          title={lang === 'ko' ? '드래그하여 너비 조절 (더블클릭: 기본 크기)' : 'Drag to resize (double-click to reset)'}
+          onPointerDown={(e) => startResize('right', e)}
+          onDoubleClick={() => setRightPanelWidth(275)}
+        />
+
         <InspectorPanel
           rig={rig}
           selectedJointId={selectedJointId}
@@ -940,6 +1049,7 @@ export const App: React.FC = () => {
           }
           onApplyBallisticPhysics={handleApplyBallisticPhysics}
           statusMessage={statusMessage}
+          width={rightPanelWidth}
           t={t}
         />
       </div>

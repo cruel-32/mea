@@ -57,6 +57,8 @@ body,
   align-items: center;
   gap: 7px;
   padding-right: 4px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .brand-icon {
@@ -87,11 +89,13 @@ body,
 .toolbar-group {
   display: flex;
   align-items: center;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 
 .toolbar-spacer {
-  flex: 1;
+  flex: 1 1 8px;
+  min-width: 0;
 }
 
 .tool-btn {
@@ -303,18 +307,20 @@ body,
   bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
+  max-width: calc(100% - 20px);
   background: rgba(17, 19, 24, 0.78);
   backdrop-filter: blur(6px);
   border: 1px solid var(--border);
   padding: 4px 12px;
-  border-radius: 99px;
+  border-radius: 12px;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 7px;
+  gap: 4px 7px;
   font-size: 10.5px;
   color: var(--text-secondary);
   pointer-events: none;
-  white-space: nowrap;
 }
 
 /* Inspector */
@@ -574,7 +580,7 @@ body,
 
 /* Timeline Dock */
 .timeline-dock {
-  height: 122px;
+  min-height: 122px;
   background: var(--bg-panel);
   border-top: 1px solid var(--border);
   display: flex;
@@ -583,18 +589,20 @@ body,
 }
 
 .timeline-controls {
-  height: 38px;
-  padding: 0 12px;
+  min-height: 38px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--border);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px 12px;
 }
 
 .ctrl-group {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -697,6 +705,7 @@ body,
 
 .timeline-track {
   flex: 1;
+  min-height: 66px;
   position: relative;
   margin: 8px 18px;
   background: var(--bg-root);
@@ -1086,4 +1095,169 @@ body,
 
 .update-actions a {
   text-decoration: none;
+}
+
+/* Responsive Toolbar & Panel Compaction */
+@media (max-width: 1480px) {
+  .brand-tag {
+    display: none;
+  }
+  .toolbar-divider {
+    display: none;
+  }
+  .toolbar-spacer {
+    display: none;
+  }
+  .top-toolbar {
+    justify-content: space-between;
+  }
+  .toolbar-group-system {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 1120px) {
+  .panel-left {
+    width: 192px;
+  }
+  .panel-right {
+    width: 236px;
+  }
+  .tool-btn {
+    padding: 0 7px;
+    font-size: 11px;
+  }
+  .sample-select {
+    max-width: 155px;
+  }
+  .clip-select {
+    max-width: 180px;
+  }
+}
+
+@media (max-width: 860px) {
+  .panel-left {
+    width: 165px;
+  }
+  .panel-right {
+    width: 210px;
+  }
+  .help-tip-icon {
+    width: 12px;
+    height: 12px;
+    font-size: 8.5px;
+  }
+}
+
+/* Frameless Electron Titlebar & Window Controls */
+.top-toolbar {
+  -webkit-app-region: drag;
+}
+
+.top-toolbar.electron-mac {
+  padding-left: 80px;
+}
+
+.top-toolbar button,
+.top-toolbar select,
+.top-toolbar input,
+.top-toolbar .help-tip-icon,
+.top-toolbar .lang-switcher,
+.top-toolbar .window-controls {
+  -webkit-app-region: no-drag;
+}
+
+.window-controls {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
+  gap: 2px;
+}
+
+.win-btn {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.win-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.win-btn.win-close:hover {
+  background: #e11d48;
+  color: #ffffff;
+}
+
+/* Custom Designed Dark DCC Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #334155 transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2e384b;
+  border-radius: 99px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: var(--accent-cyan);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Draggable Sidebar Resize Handles */
+.panel-resizer {
+  width: 5px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  background: transparent;
+  position: relative;
+  z-index: 10;
+  transition: background 0.14s;
+}
+
+.panel-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+  background: var(--border);
+  transition: background 0.14s, width 0.14s, left 0.14s;
+}
+
+.panel-resizer:hover::after,
+.panel-resizer.active::after {
+  left: 1px;
+  width: 3px;
+  background: var(--accent-cyan);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
 }

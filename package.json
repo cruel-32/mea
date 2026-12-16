@@ -1,7 +1,7 @@
 {
   "name": "mea-studio",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Open-source physics-assisted 3D keyframe animation studio with local MCP AI control",
   "author": "cruel-32",
   "license": "MIT",
