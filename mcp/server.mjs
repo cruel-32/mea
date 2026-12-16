@@ -16,7 +16,7 @@ async function callStudio(tool, args = {}) {
     });
   } catch (err) {
     throw new Error(
-      `Cannot reach MEA Studio at ${BRIDGE_URL}. Make sure "npm run dev" is running and http://localhost:5180/ is open. (${err.message})`
+      `Cannot reach MEA Studio at ${BRIDGE_URL}. Make sure MEA Studio is running and open. (${err.message})`
     );
   }
 
@@ -40,230 +40,341 @@ function asText(result) {
 
 const server = new McpServer({
   name: 'mea-studio',
-  version: '0.1.0',
+  version: '0.1.4',
 });
 
-// 1. Studio State
+// 1. get_skeleton
 server.tool(
-  'get_studio_state',
-  'Get the current MEA Studio state: loaded rig, joint count, selected joint, current frame, keyframes, playback settings, and live Center of Mass / balance physics metrics.',
+  'get_skeleton',
+  'Get the complete skeleton bone hierarchy tree (IDs, names, parent-child structure, masses, root/foot flags) of the currently loaded 3D character.',
   {},
-  async () => asText(await callStudio('get_studio_state', {}))
+  async () => asText(await callStudio('get_skeleton', {}))
 );
 
-// 2. List Joints
+// 2. get_bone_transform
 server.tool(
-  'list_joints',
-  'List joints/bones in the currently loaded 3D rig (ID, name, parentId, mass, isRoot, isFoot). Optional search filter matches joint names.',
+  'get_bone_transform',
+  'Get local and world position, local Euler rotation (degrees), local quaternion, and segment mass of a specific bone.',
   {
-    search: z.string().optional().describe('Optional case-insensitive substring filter for joint names'),
+    bone: z.string().describe('Bone ID or name (e.g. "J_Bip_C_Head", "Pelvis", "leftFoot")'),
   },
-  async ({ search }) => asText(await callStudio('list_joints', { search }))
+  async ({ bone }) => asText(await callStudio('get_bone_transform', { bone }))
 );
 
-// 3. Select Joint
+// 3. set_bone_transform
 server.tool(
-  'select_joint',
-  'Select a joint by its exact ID or name (partial/case-insensitive match supported, e.g. "Head", "Pelvis", "L_UpperLeg").',
+  'set_bone_transform',
+  'Set local rotation (Euler degrees), local position (meters), or mass (kg) on a bone. Supports relative adjustments and automatic keyframing.',
   {
-    joint: z.string().describe('Joint ID or joint name to select'),
-  },
-  async ({ joint }) => asText(await callStudio('select_joint', { joint }))
-);
-
-// 4. Set Joint Transform
-server.tool(
-  'set_joint_transform',
-  'Set local rotation (Euler degrees), local position (meters), or segment mass (kg) on a joint. If Auto-Key is on (or saveKeyframe=true), updates the keyframe at the current frame.',
-  {
-    joint: z.string().describe('Joint ID or name (e.g. "J_Bip_L_UpperArm", "Pelvis", "head")'),
+    bone: z.string().describe('Bone ID or name'),
     rotationDeg: z
-      .object({
-        x: z.number().optional(),
-        y: z.number().optional(),
-        z: z.number().optional(),
-      })
+      .object({ x: z.number().optional(), y: z.number().optional(), z: z.number().optional() })
       .optional()
       .describe('Local Euler rotation in degrees'),
     position: z
-      .object({
-        x: z.number().optional(),
-        y: z.number().optional(),
-        z: z.number().optional(),
-      })
+      .object({ x: z.number().optional(), y: z.number().optional(), z: z.number().optional() })
       .optional()
       .describe('Local position in meters'),
-    relative: z
-      .boolean()
-      .optional()
-      .describe('If true, adds rotationDeg/position to current values instead of replacing'),
-    mass: z.number().positive().optional().describe('Segment mass in kg for Center of Mass calculation'),
-    saveKeyframe: z.boolean().optional().describe('Force saving a keyframe after applying transform'),
+    relative: z.boolean().optional().describe('Add to current transform instead of replacing'),
+    mass: z.number().positive().optional().describe('Segment mass in kg'),
+    saveKeyframe: z.boolean().optional().describe('Save keyframe after updating'),
   },
-  async (args) => asText(await callStudio('set_joint_transform', args))
+  async (args) => asText(await callStudio('set_bone_transform', args))
 );
 
-// 5. Batch Pose Update
-server.tool(
-  'set_pose_batch',
-  'Apply transforms to multiple joints in a single atomic call (ideal for creating full-body poses). Optionally seeks to a frame and saves a keyframe.',
-  {
-    frame: z.number().int().min(0).optional().describe('Optional frame to seek to before applying pose'),
-    saveKeyframe: z.boolean().optional().describe('Whether to save a keyframe after applying (default true)'),
-    joints: z
-      .array(
-        z.object({
-          joint: z.string().describe('Joint ID or name'),
-          rotationDeg: z
-            .object({
-              x: z.number().optional(),
-              y: z.number().optional(),
-              z: z.number().optional(),
-            })
-            .optional(),
-          position: z
-            .object({
-              x: z.number().optional(),
-              y: z.number().optional(),
-              z: z.number().optional(),
-            })
-            .optional(),
-        })
-      )
-      .describe('List of joint transform updates'),
-  },
-  async (args) => asText(await callStudio('set_pose_batch', args))
-);
-
-// 6. Reset Joint
-server.tool(
-  'reset_joint',
-  'Reset a specific joint (or "all" joints) back to the default bind pose.',
-  {
-    joint: z.string().describe('Joint ID, joint name, or "all" to reset the entire rig'),
-  },
-  async ({ joint }) => asText(await callStudio('reset_joint', { joint }))
-);
-
-// 7. Seek Frame
-server.tool(
-  'set_frame',
-  'Seek the animation timeline playhead to a specific frame number and evaluate the pose.',
-  {
-    frame: z.number().min(0).describe('Target frame number'),
-  },
-  async ({ frame }) => asText(await callStudio('set_frame', { frame }))
-);
-
-// 8. Set Keyframe
+// 4. set_keyframe
 server.tool(
   'set_keyframe',
-  'Save or update a keyframe with the current rig pose at the current (or specified) frame.',
+  'Create or update a keyframe with the current rig pose at the current (or specified) frame.',
   {
-    frame: z.number().int().min(0).optional().describe('Optional frame index (defaults to current frame)'),
+    frame: z.number().int().min(0).optional().describe('Target frame index (defaults to current frame)'),
   },
   async ({ frame }) => asText(await callStudio('set_keyframe', { frame }))
 );
 
-// 9. Delete Keyframe
+// 5. set_keyframes_batch
+server.tool(
+  'set_keyframes_batch',
+  'Create multiple keyframes in a single batch call. Each entry specifies a frame number and an array of bone transforms.',
+  {
+    keyframes: z
+      .array(
+        z.object({
+          frame: z.number().int().min(0).describe('Frame number'),
+          bones: z.array(
+            z.object({
+              bone: z.string().describe('Bone ID or name'),
+              rotationDeg: z
+                .object({ x: z.number().optional(), y: z.number().optional(), z: z.number().optional() })
+                .optional(),
+              position: z
+                .object({ x: z.number().optional(), y: z.number().optional(), z: z.number().optional() })
+                .optional(),
+              relative: z.boolean().optional(),
+            })
+          ),
+        })
+      )
+      .describe('Array of keyframes to create'),
+  },
+  async (args) => asText(await callStudio('set_keyframes_batch', args))
+);
+
+// 6. set_current_frame
+server.tool(
+  'set_current_frame',
+  'Move the timeline playhead to a specific frame and evaluate the character pose.',
+  {
+    frame: z.number().min(0).describe('Target frame number'),
+  },
+  async ({ frame }) => asText(await callStudio('set_current_frame', { frame }))
+);
+
+// 7. capture_viewport
+server.tool(
+  'capture_viewport',
+  'Capture the current 3D viewport as a PNG image so the AI can visually inspect the character pose, balance, and trajectory.',
+  {
+    maxWidth: z.number().int().min(128).max(1920).optional().describe('Max image width in pixels (default 768)'),
+  },
+  async ({ maxWidth }) => {
+    const res = await callStudio('capture_viewport', { maxWidth });
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Captured viewport at frame ${res.frame}`,
+        },
+        {
+          type: 'image',
+          data: res.imageBase64,
+          mimeType: res.mimeType || 'image/png',
+        },
+      ],
+    };
+  }
+);
+
+// 8. render_animation_frames
+server.tool(
+  'render_animation_frames',
+  'Render multiple animation frames to PNG images (up to 12 frames per call) for visual review of motion flow.',
+  {
+    frames: z.array(z.number().int().min(0)).optional().describe('Explicit list of frame numbers to capture'),
+    startFrame: z.number().int().min(0).optional().describe('Range start frame (if frames array omitted)'),
+    endFrame: z.number().int().min(0).optional().describe('Range end frame (if frames array omitted)'),
+    step: z.number().int().min(1).optional().describe('Frame interval step'),
+    maxWidth: z.number().int().min(128).max(1280).optional().describe('Max image width in pixels (default 512)'),
+  },
+  async (args) => {
+    const res = await callStudio('render_animation_frames', args);
+    const content = [
+      {
+        type: 'text',
+        text: `Rendered ${res.count} frames from clip "${res.clipName}": [${res.frames.map((f) => f.frame).join(', ')}]`,
+      },
+    ];
+    for (const item of res.frames) {
+      content.push({
+        type: 'image',
+        data: item.imageBase64,
+        mimeType: item.mimeType || 'image/png',
+      });
+    }
+    return { content };
+  }
+);
+
+// 9. set_camera
+server.tool(
+  'set_camera',
+  'Switch the 3D viewport camera to a preset angle ("front", "back", "left", "right", "top", "perspective") or custom position/target coordinates.',
+  {
+    preset: z.enum(['front', 'back', 'left', 'right', 'top', 'perspective']).optional(),
+    position: z.object({ x: z.number(), y: z.number(), z: z.number() }).optional(),
+    target: z.object({ x: z.number(), y: z.number(), z: z.number() }).optional(),
+    distance: z.number().positive().optional().describe('Camera distance from character center (default 3.2m)'),
+  },
+  async (args) => asText(await callStudio('set_camera', args))
+);
+
+// 10. set_ik_target
+server.tool(
+  'set_ik_target',
+  'Solve 2-Bone Inverse Kinematics (IK) to move a hand or foot (leftArm, rightArm, leftLeg, rightLeg, or specific bone name) to a 3D world target {x, y, z}.',
+  {
+    limb: z
+      .string()
+      .describe('Limb preset ("leftArm", "rightArm", "leftLeg", "rightLeg") or end-effector bone name'),
+    target: z
+      .object({ x: z.number(), y: z.number(), z: z.number() })
+      .describe('Target world-space 3D position in meters'),
+    iterations: z.number().int().min(1).max(60).optional().describe('IK solver iterations (default 18)'),
+    saveKeyframe: z.boolean().optional().describe('Save keyframe after solving IK'),
+  },
+  async (args) => asText(await callStudio('set_ik_target', args))
+);
+
+// 11. get_center_of_mass
+server.tool(
+  'get_center_of_mass',
+  'Get the real-time Center of Mass (CoM) 3D coordinates, ground projection, balance status (balanced/unbalanced/airborne), grounded feet count, support polygon, and total mass.',
+  {},
+  async () => asText(await callStudio('get_center_of_mass', {}))
+);
+
+// 12. mirror_animation
+server.tool(
+  'mirror_animation',
+  'Mirror the current animation clip (or a single frame) left-to-right, swapping Left/Right bones and mirroring rotations and root X position.',
+  {
+    frame: z.number().int().min(0).optional().describe('Optional single frame to mirror (omit to mirror entire clip)'),
+  },
+  async ({ frame }) => asText(await callStudio('mirror_animation', { frame }))
+);
+
+// 13. set_interpolation
+server.tool(
+  'set_interpolation',
+  'Change keyframe interpolation curve mode ("linear", "easeInOut", or "smooth").',
+  {
+    interpolation: z.enum(['linear', 'easeInOut', 'smooth']).describe('Interpolation curve mode'),
+  },
+  async ({ interpolation }) => asText(await callStudio('set_interpolation', { interpolation }))
+);
+
+// 14. import_animation
+server.tool(
+  'import_animation',
+  'Import an external animation clip (JSON keyframes or simplified frame+bones pose list) into MEA Studio and activate it on the timeline.',
+  {
+    name: z.string().describe('Clip name'),
+    fps: z.number().int().min(1).max(120).optional().describe('Frames per second (default 30)'),
+    totalFrames: z.number().int().min(1).optional().describe('Total frame count'),
+    interpolation: z.enum(['linear', 'easeInOut', 'smooth']).optional(),
+    keyframes: z.array(z.any()).describe('Keyframes array (native MEA transforms or [{ frame, bones: [{ bone, rotationDeg, position }] }])'),
+  },
+  async (args) => asText(await callStudio('import_animation', args))
+);
+
+// 15. export_animation
+server.tool(
+  'export_animation',
+  'Export the rig and animation as a standalone animated GLB ("glb"), ASCII FBX ("fbx"), or portable JSON ("json").',
+  {
+    format: z.enum(['glb', 'fbx', 'json']).optional().describe('Export format (default "glb")'),
+    scope: z.enum(['all', 'current']).optional().describe('For GLB: "all" clips (default) or "current" clip only'),
+    filename: z.string().optional().describe('Optional output filename'),
+  },
+  async (args) => asText(await callStudio('export_animation', args))
+);
+
+// 16. undo
+server.tool(
+  'undo',
+  'Undo the most recent pose, keyframe, IK, mirror, or physics edit in MEA Studio.',
+  {},
+  async () => asText(await callStudio('undo', {}))
+);
+
+// --- Additional Studio Convenience Tools ---
+
+server.tool(
+  'get_studio_state',
+  'Get full MEA Studio overview: loaded rig, clips list, current frame, playback state, and live physics metrics.',
+  {},
+  async () => asText(await callStudio('get_studio_state', {}))
+);
+
+server.tool(
+  'list_joints',
+  'List/search flat bone list in the loaded rig.',
+  { search: z.string().optional() },
+  async ({ search }) => asText(await callStudio('list_joints', { search }))
+);
+
+server.tool(
+  'select_joint',
+  'Select a joint in the 3D viewport and Inspector.',
+  { joint: z.string() },
+  async ({ joint }) => asText(await callStudio('select_joint', { joint }))
+);
+
+server.tool(
+  'set_pose_batch',
+  'Apply transforms to multiple bones at the current or specified frame in one call.',
+  {
+    frame: z.number().int().min(0).optional(),
+    saveKeyframe: z.boolean().optional(),
+    joints: z.array(
+      z.object({
+        joint: z.string(),
+        rotationDeg: z.object({ x: z.number().optional(), y: z.number().optional(), z: z.number().optional() }).optional(),
+        position: z.object({ x: z.number().optional(), y: z.number().optional(), z: z.number().optional() }).optional(),
+      })
+    ),
+  },
+  async (args) => asText(await callStudio('set_pose_batch', args))
+);
+
+server.tool(
+  'reset_joint',
+  'Reset a specific bone or "all" bones to the default bind pose.',
+  { joint: z.string() },
+  async ({ joint }) => asText(await callStudio('reset_joint', { joint }))
+);
+
 server.tool(
   'delete_keyframe',
-  'Delete the keyframe at the current (or specified) frame.',
-  {
-    frame: z.number().int().min(0).optional().describe('Optional frame index (defaults to current frame)'),
-  },
+  'Delete keyframe at current or specified frame.',
+  { frame: z.number().int().min(0).optional() },
   async ({ frame }) => asText(await callStudio('delete_keyframe', { frame }))
 );
 
-// 10. Playback & Timeline Control
 server.tool(
   'control_playback',
-  'Control animation playback: play, pause, loop, FPS, interpolation curve, or autoKey mode.',
+  'Control playback (play/pause, loop, FPS, interpolation, autoKey).',
   {
-    playing: z.boolean().optional().describe('true to play, false to pause'),
-    loop: z.boolean().optional().describe('Enable or disable looping'),
-    fps: z.number().int().min(1).max(120).optional().describe('Frames per second (e.g. 24, 30, 60)'),
-    interpolation: z
-      .enum(['linear', 'easeInOut', 'smooth'])
-      .optional()
-      .describe('Interpolation mode between keyframes'),
-    autoKey: z.boolean().optional().describe('Enable or disable Auto-Key'),
+    playing: z.boolean().optional(),
+    loop: z.boolean().optional(),
+    fps: z.number().int().min(1).max(120).optional(),
+    interpolation: z.enum(['linear', 'easeInOut', 'smooth']).optional(),
+    autoKey: z.boolean().optional(),
   },
   async (args) => asText(await callStudio('control_playback', args))
 );
 
-// 11. Physics Settings
 server.tool(
   'configure_physics',
-  'Toggle physics visualization overlays (CoM, balance/support polygon, trajectory/ballistic guide) or set gravity.',
+  'Toggle CoM/Balance/Arc overlays or set gravity.',
   {
     showCoM: z.boolean().optional(),
     showGroundProjection: z.boolean().optional(),
     showSupportPolygon: z.boolean().optional(),
     showTrajectory: z.boolean().optional(),
     showBallisticGuide: z.boolean().optional(),
-    gravity: z.number().min(0.5).max(30).optional().describe('Gravity in m/s^2 (Earth default: 9.81)'),
+    gravity: z.number().min(0.5).max(30).optional(),
   },
   async (args) => asText(await callStudio('configure_physics', args))
 );
 
-// 12. Snap Ballistic Arc
 server.tool(
   'snap_ballistic_arc',
-  'Run physics-assisted ballistic gravity arc snapping on the root keyframes across the airborne or keyframed span.',
+  'Snap root keyframes across airborne span to physical gravity parabola.',
   {},
   async () => asText(await callStudio('snap_ballistic_arc', {}))
 );
 
-// 13. Switch Model / Clip / Preset
 server.tool(
   'switch_model',
-  'Switch between registered sample 3D models ("office", "dolphin", "leggings", "goblin", "mannequin"), select an animation clip by name or index, or apply a mannequin pose preset.',
+  'Switch between registered sample models (office, dolphin, leggings, goblin, mannequin), select a clip, or apply a preset.',
   {
-    model: z
-      .enum(['office', 'dolphin', 'leggings', 'goblin', 'mannequin', 'sample'])
-      .optional()
-      .describe('Sample model ID to load'),
-    clipName: z
-      .string()
-      .optional()
-      .describe('Partial clip name to select (e.g. "High Kick", "Roundhouse", "attack", "walk")'),
-    clipIndex: z.number().int().min(0).optional().describe('Zero-based clip index to select'),
-    preset: z
-      .enum(['tpose', 'idle', 'crouch', 'airborne', 'landing'])
-      .optional()
-      .describe('Pose preset (applies to built-in mannequin)'),
+    model: z.enum(['office', 'dolphin', 'leggings', 'goblin', 'mannequin', 'sample']).optional(),
+    clipName: z.string().optional(),
+    clipIndex: z.number().int().min(0).optional(),
+    preset: z.enum(['tpose', 'idle', 'crouch', 'airborne', 'landing']).optional(),
   },
   async (args) => asText(await callStudio('switch_model', args))
-);
-
-// 14. Viewport & UI Options
-server.tool(
-  'set_viewport_options',
-  'Change gizmo transform mode (rotate/translate), transform space (local/world), or UI language (ko/en).',
-  {
-    transformMode: z.enum(['rotate', 'translate']).optional(),
-    transformSpace: z.enum(['local', 'world']).optional(),
-    language: z.enum(['ko', 'en']).optional(),
-  },
-  async (args) => asText(await callStudio('set_viewport_options', args))
-);
-
-// 15. Export Animated GLB
-server.tool(
-  'export_glb',
-  'Bake the current 3D rig and its animation clip(s) into a standalone binary .glb file (e.g. office_animated.glb) and trigger browser download.',
-  {
-    scope: z
-      .enum(['all', 'current'])
-      .optional()
-      .describe('"all" bakes all loaded clips (default); "current" bakes only the active clip'),
-    filename: z
-      .string()
-      .optional()
-      .describe('Optional output filename (e.g. "office_animated.glb")'),
-  },
-  async (args) => asText(await callStudio('export_glb', args))
 );
 
 const transport = new StdioServerTransport();

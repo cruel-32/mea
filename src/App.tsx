@@ -49,7 +49,7 @@ import {
   upsertKeyframe,
 } from './engine/animationEngine';
 import { applyBallisticPhysicsToClip } from './engine/physicsEngine';
-import { Viewport3D } from './components/Viewport3D';
+import { Viewport3D, Viewport3DHandle } from './components/Viewport3D';
 import { OutlinerPanel } from './components/OutlinerPanel';
 import { InspectorPanel } from './components/InspectorPanel';
 import { TimelineDock } from './components/TimelineDock';
@@ -143,6 +143,15 @@ export const App: React.FC = () => {
   const [isExportingGlb, setIsExportingGlb] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const viewportRef = useRef<Viewport3DHandle | null>(null);
+  const undoStackRef = useRef<
+    Array<{
+      label: string;
+      clip: AnimationClipData;
+      frame: number;
+      pose: ReturnType<typeof captureCurrentPose>;
+    }>
+  >([]);
   const statusTimerRef = useRef<number | null>(null);
   const tRef = useRef(t);
   tRef.current = t;
@@ -372,6 +381,72 @@ export const App: React.FC = () => {
     [activeClipIndex]
   );
 
+  const pushUndo = useCallback(
+    (label = 'Edit') => {
+      if (!rig) return;
+      const snapshot = {
+        label,
+        clip: JSON.parse(JSON.stringify(clip)) as AnimationClipData,
+        frame: currentFrame,
+        pose: captureCurrentPose(rig),
+      };
+      undoStackRef.current.push(snapshot);
+      if (undoStackRef.current.length > 40) {
+        undoStackRef.current.shift();
+      }
+    },
+    [rig, clip, currentFrame]
+  );
+
+  const performUndo = useCallback(() => {
+    const entry = undoStackRef.current.pop();
+    if (!entry) {
+      return { undone: false, remaining: 0 };
+    }
+    setIsPlaying(false);
+    updateActiveClip(entry.clip);
+    setCurrentFrame(entry.frame);
+    if (rig) {
+      rig.joints.forEach((joint, id) => {
+        const tr = entry.pose[id];
+        if (tr) {
+          joint.object.position.set(tr.position[0], tr.position[1], tr.position[2]);
+          joint.object.quaternion.set(
+            tr.quaternion[0],
+            tr.quaternion[1],
+            tr.quaternion[2],
+            tr.quaternion[3]
+          );
+        }
+      });
+      rig.rootObject.updateMatrixWorld(true);
+      setPoseVersion((v) => v + 1);
+    }
+    return {
+      undone: true,
+      label: entry.label,
+      remaining: undoStackRef.current.length,
+    };
+  }, [rig, updateActiveClip]);
+
+  const addAndActivateClip = useCallback(
+    (newClip: AnimationClipData) => {
+      setIsPlaying(false);
+      setAvailableClips((prev) => {
+        const nextList = [...prev, newClip];
+        setActiveClipIndex(nextList.length - 1);
+        return nextList;
+      });
+      setClip(newClip);
+      setCurrentFrame(0);
+      if (rig) {
+        applyPoseAtFrame(rig, newClip, 0);
+        setPoseVersion((v) => v + 1);
+      }
+    },
+    [rig]
+  );
+
   const seekToFrame = useCallback(
     (frame: number) => {
       const clamped = Math.max(0, Math.min(clip.totalFrames, frame));
@@ -434,7 +509,13 @@ export const App: React.FC = () => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
 
-      if (e.code === 'Space') {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+        e.preventDefault();
+        const res = performUndo();
+        if (res.undone) {
+          flashStatus(lang === 'ko' ? `실행 취소 (${res.label})` : `Undo (${res.label})`);
+        }
+      } else if (e.code === 'Space') {
         e.preventDefault();
         setIsPlaying((p) => !p);
       } else if (e.key === 'w' || e.key === 'W') {
@@ -447,7 +528,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleSetKeyframe]);
+  }, [handleSetKeyframe, performUndo, flashStatus, lang]);
 
   const handleTransformChange = useCallback(() => {
     setPoseVersion((v) => v + 1);
@@ -612,6 +693,7 @@ export const App: React.FC = () => {
     physicsSettings,
     physicsMetrics,
     lang,
+    viewportHandle: viewportRef.current,
     setClip: updateActiveClip,
     setCurrentFrame,
     setSelectedJointId,
@@ -625,7 +707,10 @@ export const App: React.FC = () => {
     bumpPoseVersion: () => setPoseVersion((v) => v + 1),
     loadSampleModel,
     selectClipByIndex,
+    addAndActivateClip,
     exportAnimatedGlb: handleExportAnimatedGlb,
+    pushUndo,
+    performUndo,
     flashStatus,
   };
 
@@ -1065,6 +1150,7 @@ export const App: React.FC = () => {
 
         <main className="viewport-stage">
           <Viewport3D
+            ref={viewportRef}
             rig={rig}
             clip={clip}
             currentFrame={currentFrame}

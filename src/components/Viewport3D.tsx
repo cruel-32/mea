@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -16,6 +16,23 @@ import {
   sampleComTrajectory,
 } from '../engine/physicsEngine';
 
+export type CameraPreset = 'front' | 'back' | 'left' | 'right' | 'top' | 'perspective';
+
+export interface CameraCommandOptions {
+  preset?: CameraPreset;
+  position?: { x: number; y: number; z: number };
+  target?: { x: number; y: number; z: number };
+  distance?: number;
+}
+
+export interface Viewport3DHandle {
+  setCamera: (opts: CameraCommandOptions) => {
+    position: [number, number, number];
+    target: [number, number, number];
+  };
+  captureImage: (maxWidth?: number) => string;
+}
+
 interface Viewport3DProps {
   rig: LoadedRig | null;
   clip: AnimationClipData;
@@ -32,7 +49,7 @@ interface Viewport3DProps {
   onDropGlbFile: (file: File) => void;
 }
 
-export const Viewport3D: React.FC<Viewport3DProps> = ({
+export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(({
   rig,
   clip,
   selectedJointId,
@@ -45,7 +62,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
   onTransformEnd,
   onPhysicsUpdate,
   onDropGlbFile,
-}) => {
+}, ref) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -97,7 +114,11 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     camera.position.set(2.8, 1.9, 3.6);
     cameraRef.current = camera;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      preserveDrawingBuffer: true,
+    });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.shadowMap.enabled = true;
@@ -524,6 +545,108 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     }
   }, [rig, clip, physicsSettings]);
 
+  useImperativeHandle(ref, () => ({
+    setCamera(opts: CameraCommandOptions) {
+      const camera = cameraRef.current;
+      const orbit = orbitRef.current;
+      const scene = sceneRef.current;
+      const renderer = rendererRef.current;
+      if (!camera || !orbit) {
+        return { position: [0, 0, 0], target: [0, 0, 0] };
+      }
+
+      // Compute rig center for natural framing
+      let cx = 0;
+      let cy = 0.95;
+      let cz = 0;
+      if (rigRef.current) {
+        rigRef.current.rootObject.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(rigRef.current.rootObject);
+        if (!box.isEmpty()) {
+          const c = new THREE.Vector3();
+          box.getCenter(c);
+          cx = c.x;
+          cy = Math.max(0.5, c.y);
+          cz = c.z;
+        }
+      }
+
+      const dist = typeof opts.distance === 'number' && opts.distance > 0.3 ? opts.distance : 3.2;
+      const targetVec = opts.target
+        ? new THREE.Vector3(opts.target.x, opts.target.y, opts.target.z)
+        : new THREE.Vector3(cx, cy, cz);
+
+      if (opts.position) {
+        camera.position.set(opts.position.x, opts.position.y, opts.position.z);
+      } else {
+        switch (opts.preset) {
+          case 'front':
+            camera.position.set(targetVec.x, targetVec.y + 0.1, targetVec.z + dist);
+            break;
+          case 'back':
+            camera.position.set(targetVec.x, targetVec.y + 0.1, targetVec.z - dist);
+            break;
+          case 'left':
+            camera.position.set(targetVec.x - dist, targetVec.y + 0.1, targetVec.z);
+            break;
+          case 'right':
+            camera.position.set(targetVec.x + dist, targetVec.y + 0.1, targetVec.z);
+            break;
+          case 'top':
+            camera.position.set(targetVec.x, targetVec.y + dist * 1.15, targetVec.z + 0.01);
+            break;
+          case 'perspective':
+          default:
+            camera.position.set(targetVec.x + dist * 0.72, targetVec.y + dist * 0.32, targetVec.z + dist * 0.85);
+            break;
+        }
+      }
+
+      orbit.target.copy(targetVec);
+      orbit.update();
+      if (scene && renderer) {
+        renderer.render(scene, camera);
+      }
+
+      return {
+        position: [
+          Number(camera.position.x.toFixed(3)),
+          Number(camera.position.y.toFixed(3)),
+          Number(camera.position.z.toFixed(3)),
+        ],
+        target: [
+          Number(orbit.target.x.toFixed(3)),
+          Number(orbit.target.y.toFixed(3)),
+          Number(orbit.target.z.toFixed(3)),
+        ],
+      };
+    },
+
+    captureImage(maxWidth = 768) {
+      const renderer = rendererRef.current;
+      const scene = sceneRef.current;
+      const camera = cameraRef.current;
+      if (!renderer || !scene || !camera) return '';
+
+      renderer.render(scene, camera);
+      const srcCanvas = renderer.domElement;
+      if (srcCanvas.width <= maxWidth) {
+        return srcCanvas.toDataURL('image/png');
+      }
+
+      const scale = maxWidth / srcCanvas.width;
+      const outW = Math.max(1, Math.round(srcCanvas.width * scale));
+      const outH = Math.max(1, Math.round(srcCanvas.height * scale));
+      const tmp = document.createElement('canvas');
+      tmp.width = outW;
+      tmp.height = outH;
+      const ctx2d = tmp.getContext('2d');
+      if (!ctx2d) return srcCanvas.toDataURL('image/png');
+      ctx2d.drawImage(srcCanvas, 0, 0, outW, outH);
+      return tmp.toDataURL('image/png');
+    },
+  }));
+
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
   };
@@ -544,4 +667,4 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
       onDrop={handleDrop}
     />
   );
-};
+});
