@@ -15,6 +15,7 @@ import {
   computePhysicsMetrics,
   sampleComTrajectory,
 } from '../engine/physicsEngine';
+import { applyPoseAtFrame, captureCurrentPose } from '../engine/animationEngine';
 
 export type CameraPreset = 'front' | 'back' | 'left' | 'right' | 'top' | 'perspective';
 
@@ -52,6 +53,7 @@ interface Viewport3DProps {
 export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(({
   rig,
   clip,
+  currentFrame,
   selectedJointId,
   transformMode,
   transformSpace,
@@ -80,6 +82,9 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(({
   const supportPolyOutlineRef = useRef<THREE.LineLoop | null>(null);
   const trajectoryLineRef = useRef<THREE.Line | null>(null);
   const ballisticLineRef = useRef<THREE.Line | null>(null);
+  const prevGhostLinesRef = useRef<THREE.LineSegments | null>(null);
+  const nextGhostLinesRef = useRef<THREE.LineSegments | null>(null);
+  const velocityArrowRef = useRef<THREE.ArrowHelper | null>(null);
 
   // Latest callbacks & props in refs for event listeners
   const rigRef = useRef<LoadedRig | null>(rig);
@@ -266,6 +271,42 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(({
     const ballisticLine = new THREE.Line(new THREE.BufferGeometry(), ballisticMat);
     overlayGroup.add(ballisticLine);
     ballisticLineRef.current = ballisticLine;
+
+    // Cascadeur-style Onion Skinning / Ghost Skeletons (Prev Key = Coral Red, Next Key = Cyan)
+    const prevGhostMat = new THREE.LineBasicMaterial({
+      color: 0xf43f5e,
+      transparent: true,
+      opacity: 0.55,
+      depthTest: false,
+    });
+    const prevGhost = new THREE.LineSegments(new THREE.BufferGeometry(), prevGhostMat);
+    prevGhost.renderOrder = 995;
+    overlayGroup.add(prevGhost);
+    prevGhostLinesRef.current = prevGhost;
+
+    const nextGhostMat = new THREE.LineBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.55,
+      depthTest: false,
+    });
+    const nextGhost = new THREE.LineSegments(new THREE.BufferGeometry(), nextGhostMat);
+    nextGhost.renderOrder = 995;
+    overlayGroup.add(nextGhost);
+    nextGhostLinesRef.current = nextGhost;
+
+    // Cascadeur-style CoM Velocity / Momentum Vector Arrow
+    const velArrow = new THREE.ArrowHelper(
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(0, 1, 0),
+      0.4,
+      0x10b981,
+      0.11,
+      0.06
+    );
+    velArrow.visible = false;
+    overlayGroup.add(velArrow);
+    velocityArrowRef.current = velArrow;
 
     // OrbitControls
     const orbit = new OrbitControls(camera, renderer.domElement);
@@ -646,6 +687,126 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(({
       return tmp.toDataURL('image/png');
     },
   }));
+
+  // Recompute Ghost Skeletons (Prev / Next Keyframe Onion Skin) & CoM Velocity Vector
+  useEffect(() => {
+    const prevGhost = prevGhostLinesRef.current;
+    const nextGhost = nextGhostLinesRef.current;
+    const velArrow = velocityArrowRef.current;
+    if (!rig || !prevGhost || !nextGhost || !velArrow) return;
+
+    const wantGhost = physicsSettings.showGhost && clip.keyframes.length >= 2;
+    const wantVel = physicsSettings.showVelocityVector && clip.keyframes.length >= 2;
+
+    if (!wantGhost && !wantVel) {
+      prevGhost.visible = false;
+      nextGhost.visible = false;
+      velArrow.visible = false;
+      return;
+    }
+
+    const savedPose = captureCurrentPose(rig);
+    const roundedF = Math.round(currentFrame);
+
+    const buildSkeletonSegments = (): number[] => {
+      const pts: number[] = [];
+      const a = new THREE.Vector3();
+      const b = new THREE.Vector3();
+      rig.rootObject.updateMatrixWorld(true);
+      rig.joints.forEach((joint) => {
+        if (!joint.parentId) return;
+        const parent = rig.joints.get(joint.parentId);
+        if (!parent) return;
+        // Skip minor finger/twist bones to keep ghost silhouette clean
+        if (joint.mass < 0.15) return;
+        parent.object.getWorldPosition(a);
+        joint.object.getWorldPosition(b);
+        pts.push(a.x, a.y, a.z, b.x, b.y, b.z);
+      });
+      return pts;
+    };
+
+    if (wantGhost) {
+      const sorted = [...clip.keyframes].sort((x, y) => x.frame - y.frame);
+      const prevKf = [...sorted].reverse().find((k) => k.frame < roundedF);
+      const nextKf = sorted.find((k) => k.frame > roundedF);
+
+      if (prevKf) {
+        applyPoseAtFrame(rig, clip, prevKf.frame);
+        const segs = buildSkeletonSegments();
+        prevGhost.geometry.dispose();
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3));
+        prevGhost.geometry = g;
+        prevGhost.visible = segs.length > 0;
+      } else {
+        prevGhost.visible = false;
+      }
+
+      if (nextKf) {
+        applyPoseAtFrame(rig, clip, nextKf.frame);
+        const segs = buildSkeletonSegments();
+        nextGhost.geometry.dispose();
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3));
+        nextGhost.geometry = g;
+        nextGhost.visible = segs.length > 0;
+      } else {
+        nextGhost.visible = false;
+      }
+    } else {
+      prevGhost.visible = false;
+      nextGhost.visible = false;
+    }
+
+    if (wantVel) {
+      const f0 = Math.max(0, roundedF - 1);
+      const f1 = Math.min(clip.totalFrames, roundedF + 1);
+      if (f1 > f0) {
+        applyPoseAtFrame(rig, clip, f0);
+        const c0 = computePhysicsMetrics(rig, physicsSettings).com;
+        applyPoseAtFrame(rig, clip, f1);
+        const c1 = computePhysicsMetrics(rig, physicsSettings).com;
+        applyPoseAtFrame(rig, clip, roundedF);
+        const cNow = computePhysicsMetrics(rig, physicsSettings).com;
+
+        const dt = (f1 - f0) / Math.max(1, clip.fps);
+        const vx = (c1[0] - c0[0]) / dt;
+        const vy = (c1[1] - c0[1]) / dt;
+        const vz = (c1[2] - c0[2]) / dt;
+        const speed = Math.hypot(vx, vy, vz);
+
+        if (speed > 0.08) {
+          velArrow.position.set(cNow[0], cNow[1], cNow[2]);
+          velArrow.setDirection(new THREE.Vector3(vx / speed, vy / speed, vz / speed));
+          const len = Math.min(1.1, Math.max(0.22, speed * 0.28));
+          velArrow.setLength(len, Math.min(0.14, len * 0.3), 0.06);
+          velArrow.visible = true;
+        } else {
+          velArrow.visible = false;
+        }
+      } else {
+        velArrow.visible = false;
+      }
+    } else {
+      velArrow.visible = false;
+    }
+
+    // Restore original pose
+    rig.joints.forEach((joint, id) => {
+      const t = savedPose[id];
+      if (t) {
+        joint.object.position.set(t.position[0], t.position[1], t.position[2]);
+        joint.object.quaternion.set(
+          t.quaternion[0],
+          t.quaternion[1],
+          t.quaternion[2],
+          t.quaternion[3]
+        );
+      }
+    });
+    rig.rootObject.updateMatrixWorld(true);
+  }, [rig, clip, currentFrame, poseVersion, physicsSettings]);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();

@@ -42,6 +42,8 @@ export interface PhysicsSettings {
   showSupportPolygon: boolean;
   showTrajectory: boolean;
   showBallisticGuide: boolean;
+  showGhost: boolean;
+  showVelocityVector: boolean;
   gravity: number; // m/s^2, default 9.81
   groundContactThreshold: number; // meters
 }

@@ -80,6 +80,52 @@ export function deleteKeyframeAt(
   };
 }
 
+/**
+ * Deletes a timeline frame from the clip (Cascadeur-style Shift+Del / Shift+Backspace):
+ * removes any keyframe on that frame, shifts all subsequent keyframes left by 1,
+ * and decrements totalFrames by 1 (minimum 1).
+ */
+export function deleteClipFrameAt(
+  clip: AnimationClipData,
+  frame: number
+): AnimationClipData {
+  if (clip.totalFrames <= 1) return clip;
+  const target = Math.max(0, Math.min(clip.totalFrames, Math.round(frame)));
+  const nextKeyframes: Keyframe[] = [];
+  for (const kf of clip.keyframes) {
+    if (kf.frame === target) continue;
+    if (kf.frame > target) {
+      nextKeyframes.push({ ...kf, frame: kf.frame - 1 });
+    } else {
+      nextKeyframes.push(kf);
+    }
+  }
+  return {
+    ...clip,
+    totalFrames: Math.max(1, clip.totalFrames - 1),
+    keyframes: nextKeyframes,
+  };
+}
+
+/**
+ * Inserts 1 blank frame at `frame` (Cascadeur-style Shift+Insert):
+ * shifts all keyframes at or after `frame` right by 1 and increments totalFrames.
+ */
+export function insertClipFrameAt(
+  clip: AnimationClipData,
+  frame: number
+): AnimationClipData {
+  const target = Math.max(0, Math.min(clip.totalFrames, Math.round(frame)));
+  const nextKeyframes = clip.keyframes.map((kf) =>
+    kf.frame >= target ? { ...kf, frame: kf.frame + 1 } : kf
+  );
+  return {
+    ...clip,
+    totalFrames: clip.totalFrames + 1,
+    keyframes: nextKeyframes,
+  };
+}
+
 function easeValue(t: number, mode: InterpolationMode): number {
   const clamped = Math.max(0, Math.min(1, t));
   if (mode === 'linear') return clamped;

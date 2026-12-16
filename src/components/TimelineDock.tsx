@@ -2,9 +2,14 @@ import React, { useRef } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  ClipboardCopy,
+  ClipboardPaste,
   Diamond,
+  FlipHorizontal2,
+  MinusSquare,
   Pause,
   Play,
+  PlusSquare,
   Repeat,
   Trash2,
 } from 'lucide-react';
@@ -26,8 +31,15 @@ interface TimelineDockProps {
   onToggleAutoKey: () => void;
   onSetKeyframe: () => void;
   onDeleteKeyframe: () => void;
+  onDeleteClipFrame: () => void;
+  onInsertClipFrame: () => void;
+  onCopyPose: () => void;
+  onPastePose: () => void;
+  hasCopiedPose: boolean;
+  onMirrorClip: () => void;
   onChangeInterpolation: (mode: InterpolationMode) => void;
   onChangeFps: (fps: number) => void;
+  lang: 'ko' | 'en';
   t: Translations;
 }
 
@@ -46,8 +58,15 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
   onToggleAutoKey,
   onSetKeyframe,
   onDeleteKeyframe,
+  onDeleteClipFrame,
+  onInsertClipFrame,
+  onCopyPose,
+  onPastePose,
+  hasCopiedPose,
+  onMirrorClip,
   onChangeInterpolation,
   onChangeFps,
+  lang,
   t,
 }) => {
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -135,10 +154,90 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
             type="button"
             className="btn-icon"
             disabled={!hasKeyAtCurrent}
+            data-help={
+              lang === 'ko'
+                ? '현재 프레임의 키프레임만 삭제합니다. (단축키: Delete)'
+                : 'Delete only the keyframe at the current frame. (Shortcut: Delete)'
+            }
             onClick={onDeleteKeyframe}
-            title={t.deleteKey}
+            title={`${t.deleteKey} (Delete)`}
           >
             <Trash2 size={14} />
+          </button>
+          <button
+            type="button"
+            className="btn-icon"
+            disabled={clip.totalFrames <= 1}
+            data-help={
+              lang === 'ko'
+                ? '현재 프레임을 클립에서 제거하고 뒤의 키프레임을 1프레임씩 앞당깁니다. (단축키: Shift+Delete / Shift+Backspace)'
+                : 'Remove current frame from clip and shift later keyframes left by 1. (Shortcut: Shift+Delete)'
+            }
+            onClick={onDeleteClipFrame}
+            title={
+              lang === 'ko'
+                ? '클립 프레임 삭제 (Shift+Delete)'
+                : 'Delete Clip Frame (Shift+Delete)'
+            }
+          >
+            <MinusSquare size={14} />
+          </button>
+          <button
+            type="button"
+            className="btn-icon"
+            data-help={
+              lang === 'ko'
+                ? '현재 위치에 빈 프레임을 1개 삽입하고 뒤의 키프레임을 뒤로 밀어 선딜/역경직을 늘립니다. (단축키: Shift+Insert)'
+                : 'Insert 1 frame at playhead and shift later keyframes right. (Shortcut: Shift+Insert)'
+            }
+            onClick={onInsertClipFrame}
+            title={
+              lang === 'ko'
+                ? '클립 프레임 삽입 (Shift+Insert)'
+                : 'Insert Clip Frame (Shift+Insert)'
+            }
+          >
+            <PlusSquare size={14} />
+          </button>
+          <button
+            type="button"
+            className="btn-icon"
+            data-help={
+              lang === 'ko'
+                ? '현재 프레임의 전신 포즈를 복사합니다. 역경직(홀드) 프레임 만들 때 유용합니다. (Ctrl+C)'
+                : 'Copy current full-body pose. Great for creating Hit-Stop hold frames. (Ctrl+C)'
+            }
+            onClick={onCopyPose}
+            title={lang === 'ko' ? '포즈 복사 (Ctrl+C)' : 'Copy Pose (Ctrl+C)'}
+          >
+            <ClipboardCopy size={13} />
+          </button>
+          <button
+            type="button"
+            className="btn-icon"
+            disabled={!hasCopiedPose}
+            data-help={
+              lang === 'ko'
+                ? '복사한 포즈를 현재 프레임에 붙여넣고 키프레임으로 저장합니다. (Ctrl+V)'
+                : 'Paste copied pose onto the current frame. (Ctrl+V)'
+            }
+            onClick={onPastePose}
+            title={lang === 'ko' ? '포즈 붙여넣기 (Ctrl+V)' : 'Paste Pose (Ctrl+V)'}
+          >
+            <ClipboardPaste size={13} />
+          </button>
+          <button
+            type="button"
+            className="btn-icon"
+            data-help={
+              lang === 'ko'
+                ? '현재 클립의 좌우 본 동작을 반전시켜 반대발 발차기 바리에이션을 만듭니다. (Shift+M)'
+                : 'Mirror the current animation clip left-to-right. (Shift+M)'
+            }
+            onClick={onMirrorClip}
+            title={lang === 'ko' ? '좌우 반전 (Shift+M)' : 'Mirror Left/Right (Shift+M)'}
+          >
+            <FlipHorizontal2 size={14} />
           </button>
           <label className="toggle-chip" data-help={t.help.autoKey}>
             <input type="checkbox" checked={autoKey} onChange={onToggleAutoKey} />

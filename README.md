@@ -8,6 +8,7 @@
 
 - **공식 랜딩페이지 & 다운로드**: https://cruel-32.github.io/mea/
 - **GitHub Releases (Windows / macOS)**: https://github.com/cruel-32/mea/releases/latest
+- **발차기 타격감 공식 & MCP 제작 가이드**: [docs/HIT_FEEL_MCP_GUIDE.md](./docs/HIT_FEEL_MCP_GUIDE.md)
 
 ---
 

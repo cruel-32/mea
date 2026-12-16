@@ -45,11 +45,14 @@ import {
   applyPoseAtFrame,
   captureCurrentPose,
   createDemoJumpClip,
+  deleteClipFrameAt,
   deleteKeyframeAt,
+  insertClipFrameAt,
   upsertKeyframe,
 } from './engine/animationEngine';
+import { mirrorAnimationClip } from './engine/ikAndMirror';
 import { applyBallisticPhysicsToClip } from './engine/physicsEngine';
-import { Viewport3D, Viewport3DHandle } from './components/Viewport3D';
+import { CameraPreset, Viewport3D, Viewport3DHandle } from './components/Viewport3D';
 import { OutlinerPanel } from './components/OutlinerPanel';
 import { InspectorPanel } from './components/InspectorPanel';
 import { TimelineDock } from './components/TimelineDock';
@@ -89,6 +92,8 @@ const DEFAULT_PHYSICS_SETTINGS: PhysicsSettings = {
   showSupportPolygon: true,
   showTrajectory: true,
   showBallisticGuide: true,
+  showGhost: false,
+  showVelocityVector: true,
   gravity: 9.81,
   groundContactThreshold: 0.16,
 };
@@ -130,6 +135,7 @@ export const App: React.FC = () => {
   const [leftPanelWidth, setLeftPanelWidth] = useState<number>(235);
   const [rightPanelWidth, setRightPanelWidth] = useState<number>(275);
   const [resizingSide, setResizingSide] = useState<'left' | 'right' | null>(null);
+  const [copiedPose, setCopiedPose] = useState<ReturnType<typeof captureCurrentPose> | null>(null);
   const isElectronWin = Boolean(window.meaWindow?.isElectron && window.meaWindow.platform !== 'darwin');
   const isElectronMac = Boolean(window.meaWindow?.isElectron && window.meaWindow.platform === 'darwin');
   const [updateInfo, setUpdateInfo] = useState<ReleaseUpdateInfo>({
@@ -158,6 +164,14 @@ export const App: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const viewportRef = useRef<Viewport3DHandle | null>(null);
   const undoStackRef = useRef<
+    Array<{
+      label: string;
+      clip: AnimationClipData;
+      frame: number;
+      pose: ReturnType<typeof captureCurrentPose>;
+    }>
+  >([]);
+  const redoStackRef = useRef<
     Array<{
       label: string;
       clip: AnimationClipData;
@@ -424,6 +438,7 @@ export const App: React.FC = () => {
         pose: captureCurrentPose(rig),
       };
       undoStackRef.current.push(snapshot);
+      redoStackRef.current = [];
       if (undoStackRef.current.length > 40) {
         undoStackRef.current.shift();
       }
@@ -435,6 +450,14 @@ export const App: React.FC = () => {
     const entry = undoStackRef.current.pop();
     if (!entry) {
       return { undone: false, remaining: 0 };
+    }
+    if (rig) {
+      redoStackRef.current.push({
+        label: entry.label,
+        clip: JSON.parse(JSON.stringify(clip)) as AnimationClipData,
+        frame: currentFrame,
+        pose: captureCurrentPose(rig),
+      });
     }
     setIsPlaying(false);
     updateActiveClip(entry.clip);
@@ -460,7 +483,40 @@ export const App: React.FC = () => {
       label: entry.label,
       remaining: undoStackRef.current.length,
     };
-  }, [rig, updateActiveClip]);
+  }, [rig, clip, currentFrame, updateActiveClip]);
+
+  const performRedo = useCallback(() => {
+    const entry = redoStackRef.current.pop();
+    if (!entry) return false;
+    if (rig) {
+      undoStackRef.current.push({
+        label: entry.label,
+        clip: JSON.parse(JSON.stringify(clip)) as AnimationClipData,
+        frame: currentFrame,
+        pose: captureCurrentPose(rig),
+      });
+    }
+    setIsPlaying(false);
+    updateActiveClip(entry.clip);
+    setCurrentFrame(entry.frame);
+    if (rig) {
+      rig.joints.forEach((joint, id) => {
+        const tr = entry.pose[id];
+        if (tr) {
+          joint.object.position.set(tr.position[0], tr.position[1], tr.position[2]);
+          joint.object.quaternion.set(
+            tr.quaternion[0],
+            tr.quaternion[1],
+            tr.quaternion[2],
+            tr.quaternion[3]
+          );
+        }
+      });
+      rig.rootObject.updateMatrixWorld(true);
+      setPoseVersion((v) => v + 1);
+    }
+    return true;
+  }, [rig, clip, currentFrame, updateActiveClip]);
 
   const addAndActivateClip = useCallback(
     (newClip: AnimationClipData) => {
@@ -532,22 +588,156 @@ export const App: React.FC = () => {
   }, [rig, currentFrame, updateActiveClip, flashStatus]);
 
   const handleDeleteKeyframe = useCallback(() => {
+    pushUndo('Delete Keyframe');
     const frame = Math.round(currentFrame);
     updateActiveClip((prev) => deleteKeyframeAt(prev, frame));
     flashStatus(tRef.current.msgKeyDeleted(frame));
-  }, [currentFrame, updateActiveClip, flashStatus]);
+  }, [currentFrame, pushUndo, updateActiveClip, flashStatus]);
+
+  const handleDeleteClipFrame = useCallback(() => {
+    if (clip.totalFrames <= 1) return;
+    setIsPlaying(false);
+    pushUndo('Delete Clip Frame');
+    const frame = Math.round(currentFrame);
+    const nextClip = deleteClipFrameAt(clip, frame);
+    const nextFrame = Math.min(frame, nextClip.totalFrames);
+    updateActiveClip(nextClip);
+    setCurrentFrame(nextFrame);
+    if (rig) {
+      applyPoseAtFrame(rig, nextClip, nextFrame);
+      setPoseVersion((v) => v + 1);
+    }
+    flashStatus(
+      lang === 'ko'
+        ? `${frame}번 클립 프레임 삭제 (총 ${nextClip.totalFrames}f)`
+        : `Deleted clip frame ${frame} (total ${nextClip.totalFrames}f)`
+    );
+  }, [clip, currentFrame, rig, lang, pushUndo, updateActiveClip, flashStatus]);
+
+  const handleInsertClipFrame = useCallback(() => {
+    setIsPlaying(false);
+    pushUndo('Insert Clip Frame');
+    const frame = Math.round(currentFrame);
+    const nextClip = insertClipFrameAt(clip, frame);
+    updateActiveClip(nextClip);
+    if (rig) {
+      applyPoseAtFrame(rig, nextClip, frame);
+      setPoseVersion((v) => v + 1);
+    }
+    flashStatus(
+      lang === 'ko'
+        ? `${frame}번 위치에 클립 프레임 삽입 (총 ${nextClip.totalFrames}f)`
+        : `Inserted clip frame at ${frame} (total ${nextClip.totalFrames}f)`
+    );
+  }, [clip, currentFrame, rig, lang, pushUndo, updateActiveClip, flashStatus]);
+
+  const handleCopyPose = useCallback(() => {
+    if (!rig) return;
+    setCopiedPose(captureCurrentPose(rig));
+    flashStatus(
+      lang === 'ko'
+        ? `${Math.round(currentFrame)}번 프레임 포즈 복사됨`
+        : `Copied pose at frame ${Math.round(currentFrame)}`
+    );
+  }, [rig, currentFrame, lang, flashStatus]);
+
+  const handlePastePose = useCallback(() => {
+    if (!rig || !copiedPose) return;
+    setIsPlaying(false);
+    pushUndo('Paste Pose');
+    rig.joints.forEach((joint, id) => {
+      const tr = copiedPose[id];
+      if (tr) {
+        joint.object.position.set(tr.position[0], tr.position[1], tr.position[2]);
+        joint.object.quaternion.set(
+          tr.quaternion[0],
+          tr.quaternion[1],
+          tr.quaternion[2],
+          tr.quaternion[3]
+        );
+      }
+    });
+    rig.rootObject.updateMatrixWorld(true);
+    setPoseVersion((v) => v + 1);
+    const frame = Math.round(currentFrame);
+    updateActiveClip((prev) => upsertKeyframe(prev, frame, captureCurrentPose(rig)));
+    flashStatus(
+      lang === 'ko'
+        ? `${frame}번 프레임에 포즈 붙여넣기 완료`
+        : `Pasted pose at frame ${frame}`
+    );
+  }, [rig, copiedPose, currentFrame, lang, pushUndo, updateActiveClip, flashStatus]);
+
+  const handleMirrorClip = useCallback(() => {
+    if (!rig) return;
+    setIsPlaying(false);
+    pushUndo('Mirror Animation');
+    const { mirroredClip, swappedPairs } = mirrorAnimationClip(rig, clip);
+    updateActiveClip(mirroredClip);
+    applyPoseAtFrame(rig, mirroredClip, currentFrame);
+    setPoseVersion((v) => v + 1);
+    flashStatus(
+      lang === 'ko'
+        ? `좌우 반전 완료 (${swappedPairs}쌍 본 스왑)`
+        : `Mirrored animation (${swappedPairs} L/R pairs swapped)`
+    );
+  }, [rig, clip, currentFrame, lang, pushUndo, updateActiveClip, flashStatus]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
 
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+        e.preventDefault();
+        if (performRedo()) flashStatus(lang === 'ko' ? '다시 실행 (Redo)' : 'Redo');
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) {
+        e.preventDefault();
+        if (performRedo()) flashStatus(lang === 'ko' ? '다시 실행 (Redo)' : 'Redo');
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
         e.preventDefault();
         const res = performUndo();
         if (res.undone) {
           flashStatus(lang === 'ko' ? `실행 취소 (${res.label})` : `Undo (${res.label})`);
         }
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C')) {
+        e.preventDefault();
+        handleCopyPose();
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V')) {
+        e.preventDefault();
+        handlePastePose();
+      } else if (e.shiftKey && (e.key === 'Delete' || e.key === 'Backspace')) {
+        e.preventDefault();
+        handleDeleteClipFrame();
+      } else if (e.shiftKey && e.key === 'Insert') {
+        e.preventDefault();
+        handleInsertClipFrame();
+      } else if (e.key === 'Delete') {
+        e.preventDefault();
+        handleDeleteKeyframe();
+      } else if (e.shiftKey && (e.key === 'm' || e.key === 'M')) {
+        e.preventDefault();
+        handleMirrorClip();
+      } else if (e.key === 'g' || e.key === 'G') {
+        setPhysicsSettings((p) => ({ ...p, showGhost: !p.showGhost }));
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setIsPlaying(false);
+        seekToFrame(Math.max(0, Math.round(currentFrame) - 1));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setIsPlaying(false);
+        seekToFrame(Math.min(clip.totalFrames, Math.round(currentFrame) + 1));
+      } else if (e.key === '1') {
+        viewportRef.current?.setCamera({ preset: 'front' });
+      } else if (e.key === '2') {
+        viewportRef.current?.setCamera({ preset: 'right' });
+      } else if (e.key === '3') {
+        viewportRef.current?.setCamera({ preset: 'back' });
+      } else if (e.key === '4') {
+        viewportRef.current?.setCamera({ preset: 'top' });
+      } else if (e.key === '0') {
+        viewportRef.current?.setCamera({ preset: 'perspective' });
       } else if (e.code === 'Space') {
         e.preventDefault();
         setIsPlaying((p) => !p);
@@ -561,7 +751,22 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleSetKeyframe, performUndo, flashStatus, lang]);
+  }, [
+    handleSetKeyframe,
+    handleDeleteKeyframe,
+    handleDeleteClipFrame,
+    handleInsertClipFrame,
+    handleCopyPose,
+    handlePastePose,
+    handleMirrorClip,
+    performUndo,
+    performRedo,
+    seekToFrame,
+    currentFrame,
+    clip.totalFrames,
+    flashStatus,
+    lang,
+  ]);
 
   const handleTransformChange = useCallback(() => {
     setPoseVersion((v) => v + 1);
@@ -942,6 +1147,43 @@ export const App: React.FC = () => {
                   </span>
                   <span>{t.arcGuide}</span>
                 </button>
+                <button
+                  type="button"
+                  className="menu-item"
+                  data-help={
+                    lang === 'ko'
+                      ? '이전 키프레임(빨강)과 다음 키프레임(파랑)의 잔상 스켈레톤을 겹쳐 보여줍니다. (단축키: G)'
+                      : 'Show previous (red) and next (cyan) keyframe ghost skeletons. (Shortcut: G)'
+                  }
+                  onClick={() =>
+                    setPhysicsSettings((p) => ({ ...p, showGhost: !p.showGhost }))
+                  }
+                >
+                  <span className="menu-check">
+                    {physicsSettings.showGhost && <Check size={12} />}
+                  </span>
+                  <span>{lang === 'ko' ? '고스트 (어니언 스킨) [G]' : 'Ghost / Onion Skin [G]'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-item"
+                  data-help={
+                    lang === 'ko'
+                      ? '무게중심(CoM)에서 현재 이동 속도 및 운동량 방향 화살표를 표시합니다.'
+                      : 'Show real-time Center of Mass velocity/momentum vector arrow.'
+                  }
+                  onClick={() =>
+                    setPhysicsSettings((p) => ({
+                      ...p,
+                      showVelocityVector: !p.showVelocityVector,
+                    }))
+                  }
+                >
+                  <span className="menu-check">
+                    {physicsSettings.showVelocityVector && <Check size={12} />}
+                  </span>
+                  <span>{lang === 'ko' ? 'CoM 속도 벡터 화살표' : 'CoM Velocity Vector'}</span>
+                </button>
                 {rig?.source === 'builtin' && (
                   <>
                     <div className="menu-sep" />
@@ -1198,18 +1440,42 @@ export const App: React.FC = () => {
             onPhysicsUpdate={setPhysicsMetrics}
             onDropGlbFile={handleLoadGlbFile}
           />
+          <div className="viewport-camera-pills" role="group" aria-label="Camera Presets">
+            {(
+              [
+                ['front', lang === 'ko' ? '정면' : 'Front', '1'],
+                ['right', lang === 'ko' ? '측면' : 'Side', '2'],
+                ['back', lang === 'ko' ? '후면' : 'Back', '3'],
+                ['top', lang === 'ko' ? '상단' : 'Top', '4'],
+                ['perspective', '3D', '0'],
+              ] as Array<[CameraPreset, string, string]>
+            ).map(([preset, label, keyHint]) => (
+              <button
+                key={preset}
+                type="button"
+                className="cam-pill"
+                data-help={
+                  lang === 'ko'
+                    ? `카메라를 ${label} 시점으로 즉시 전환합니다. (단축키: ${keyHint})`
+                    : `Switch camera to ${label} view. (Shortcut: ${keyHint})`
+                }
+                onClick={() => viewportRef.current?.setCamera({ preset })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           <div className="viewport-hud-hint">
             <span>{t.hudSelectOrbit}</span>
             <span>•</span>
-            <span>{t.hudPan}</span>
+            <span>{t.hudRotate} / {t.hudMove}</span>
             <span>•</span>
-            <span>{t.hudRotate}</span>
+            <span>Del: {lang === 'ko' ? '키 삭제' : 'Del Key'}</span>
             <span>•</span>
-            <span>{t.hudMove}</span>
+            <span>Shift+Del: {lang === 'ko' ? '프레임 삭제' : 'Del Frame'}</span>
             <span>•</span>
-            <span>{t.hudKey}</span>
-            <span>•</span>
-            <span>{t.hudDropGlb}</span>
+            <span>G: {lang === 'ko' ? '고스트' : 'Ghost'}</span>
           </div>
         </main>
 
@@ -1266,10 +1532,17 @@ export const App: React.FC = () => {
         onToggleAutoKey={() => setAutoKey((a) => !a)}
         onSetKeyframe={handleSetKeyframe}
         onDeleteKeyframe={handleDeleteKeyframe}
+        onDeleteClipFrame={handleDeleteClipFrame}
+        onInsertClipFrame={handleInsertClipFrame}
+        onCopyPose={handleCopyPose}
+        onPastePose={handlePastePose}
+        hasCopiedPose={Boolean(copiedPose)}
+        onMirrorClip={handleMirrorClip}
         onChangeInterpolation={(mode: InterpolationMode) =>
           updateActiveClip((prev) => ({ ...prev, interpolation: mode }))
         }
         onChangeFps={(fps: number) => updateActiveClip((prev) => ({ ...prev, fps }))}
+        lang={lang}
         t={t}
       />
 
