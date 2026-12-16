@@ -1,0 +1,229 @@
+import { app, BrowserWindow, shell } from 'electron';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
+const DIST_DIR = path.join(ROOT_DIR, 'dist');
+const DEFAULT_PORT = Number(process.env.MEA_STUDIO_PORT || 5180);
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+};
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch (err) {
+        reject(err);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendJson(res, status, payload) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(payload));
+}
+
+function startEmbeddedServer() {
+  const sseClients = new Set();
+  const pending = new Map();
+
+  const server = http.createServer(async (req, res) => {
+    const reqUrl = (req.url || '/').split('?')[0];
+
+    // Local MCP bridge endpoints
+    if (reqUrl === '/api/mcp/status' && req.method === 'GET') {
+      return sendJson(res, 200, {
+        ok: true,
+        bridgeReady: true,
+        runtime: 'electron',
+        connectedClients: sseClients.size,
+      });
+    }
+
+    if (reqUrl === '/api/mcp/events' && req.method === 'GET') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+      });
+      res.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
+      sseClients.add(res);
+      req.on('close', () => sseClients.delete(res));
+      return;
+    }
+
+    if (reqUrl === '/api/mcp/result' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const id = String(body.id ?? '');
+        const entry = pending.get(id);
+        if (entry) {
+          clearTimeout(entry.timer);
+          pending.delete(id);
+          entry.resolve({
+            ok: Boolean(body.ok),
+            result: body.result,
+            error: body.error ? String(body.error) : undefined,
+          });
+        }
+        return sendJson(res, 200, { ok: true });
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: String(err) });
+      }
+    }
+
+    if (reqUrl === '/api/mcp/command' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const tool = String(body.tool ?? '');
+        const args = body.args ?? {};
+        if (!tool) return sendJson(res, 400, { ok: false, error: 'Missing "tool"' });
+        if (sseClients.size === 0) {
+          return sendJson(res, 503, {
+            ok: false,
+            error: 'MEA Studio window is not connected yet.',
+          });
+        }
+
+        const id = crypto.randomUUID();
+        const client = Array.from(sseClients)[sseClients.size - 1];
+        const resultPromise = new Promise((resolve) => {
+          const timer = setTimeout(() => {
+            pending.delete(id);
+            resolve({ ok: false, error: `Timeout waiting for "${tool}"` });
+          }, 15000);
+          pending.set(id, { resolve, timer });
+        });
+
+        client.write(`event: command\ndata: ${JSON.stringify({ id, tool, args })}\n\n`);
+        const outcome = await resultPromise;
+        return sendJson(res, outcome.ok ? 200 : 500, outcome);
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: String(err) });
+      }
+    }
+
+    // Serve built dist/ static files
+    const relPath = reqUrl === '/' ? 'index.html' : reqUrl.replace(/^\/+/, '');
+    let filePath = path.join(DIST_DIR, relPath);
+    if (!filePath.startsWith(DIST_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      filePath = path.join(DIST_DIR, 'index.html');
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    res.statusCode = 200;
+    res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
+    fs.createReadStream(filePath).pipe(res);
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const c of sseClients) {
+      try {
+        c.write(': ping\n\n');
+      } catch {
+        sseClients.delete(c);
+      }
+    }
+  }, 20000);
+
+  server.on('close', () => clearInterval(heartbeat));
+
+  return new Promise((resolve, reject) => {
+    server.once('error', (err) => {
+      if (err.code === 'EADDRINUSE') {
+        server.listen(0, '127.0.0.1', () => {
+          const addr = server.address();
+          resolve({ server, port: addr.port });
+        });
+      } else {
+        reject(err);
+      }
+    });
+    server.listen(DEFAULT_PORT, '127.0.0.1', () => {
+      resolve({ server, port: DEFAULT_PORT });
+    });
+  });
+}
+
+let mainWindow = null;
+let embeddedServer = null;
+
+async function createWindow() {
+  let targetUrl = process.env.MEA_DEV_URL;
+
+  if (!targetUrl) {
+    const started = await startEmbeddedServer();
+    embeddedServer = started.server;
+    targetUrl = `http://127.0.0.1:${started.port}/`;
+  }
+
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 680,
+    title: 'MEA Studio — Physics-Assisted 3D Animation',
+    backgroundColor: '#111318',
+    autoHideMenuBar: true,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  await mainWindow.loadURL(targetUrl);
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+app.whenReady().then(() => {
+  void createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      void createWindow();
+    }
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (embeddedServer) {
+    embeddedServer.close();
+    embeddedServer = null;
+  }
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});

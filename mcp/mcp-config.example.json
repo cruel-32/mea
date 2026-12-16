@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "mea-studio": {
+      "command": "node",
+      "args": ["c:/works/mea/mcp/server.mjs"],
+      "env": {
+        "MEA_STUDIO_URL": "http://localhost:5180"
+      }
+    }
+  }
+}
