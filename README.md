@@ -27,7 +27,7 @@
 - **초보자 친화 UI & 원클릭 업데이트**
   - 상단 **한국어 / EN** 즉시 전환 및 모든 메뉴 옆 `?` 도움말 툴팁 제공
   - GitHub Releases 최신 버전 자동 확인 및 OS별 설치 파일 원클릭 다운로드
-- **로컬 MCP 서버 내장 (15개 AI 제어 도구)**
+- **로컬 MCP 서버 내장 (26개 AI 제어 도구)**
   - Antigravity, Claude Desktop, Cursor 등에서 자연어로 관절 포징, 일괄 포즈(`set_pose_batch`), 키프레임, 물리 보정, GLB 내보내기 제어 가능
 
 ---
@@ -82,8 +82,8 @@ MEA Studio(웹 또는 Electron 데스크톱 앱)가 실행 중일 때 MCP 클라
 }
 ```
 
-### 제공 MCP 도구 (15종)
-`get_studio_state`, `list_joints`, `select_joint`, `set_joint_transform`, `set_pose_batch`, `reset_joint`, `set_frame`, `set_keyframe`, `delete_keyframe`, `control_playback`, `configure_physics`, `snap_ballistic_arc`, `switch_model`, `set_viewport_options`, `export_glb`
+### 제공 MCP 도구 (26종)
+`get_skeleton`, `get_bone_transform`, `set_bone_transform`, `set_keyframe`, `set_keyframes_batch`, `set_current_frame`, `capture_viewport`, `render_animation_frames`, `set_camera`, `set_ik_target`, `get_center_of_mass`, `mirror_animation`, `set_interpolation`, `import_animation`, `export_animation`, `undo`, `get_studio_state`, `list_joints`, `select_joint`, `set_pose_batch`, `reset_joint`, `delete_keyframe`, `control_playback`, `configure_physics`, `snap_ballistic_arc`, `switch_model`
 
 ---
 

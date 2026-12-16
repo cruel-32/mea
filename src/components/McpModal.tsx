@@ -5,6 +5,7 @@ import { Language } from '../i18n';
 interface McpModalProps {
   open: boolean;
   connected: boolean;
+  version: string;
   lang: Language;
   onClose: () => void;
 }
@@ -38,12 +39,19 @@ const MCP_TOOLS: Array<{ name: string; ko: string; en: string }> = [
   { name: 'import_animation', ko: '외부 애니메이션 클립 가져오기', en: 'Import external animation clip' },
   { name: 'export_animation', ko: 'GLB / FBX / JSON 내보내기', en: 'Export animated GLB, FBX, or JSON' },
   { name: 'undo', ko: '작업 되돌리기 (Undo)', en: 'Undo last pose/keyframe action' },
+  { name: 'get_studio_state', ko: '현재 모델·클립·프레임·물리 전체 상태 조회', en: 'Get full rig, clip, frame & physics state' },
+  { name: 'list_joints', ko: '관절 목록 및 이름 검색', en: 'List/search flat rig joints' },
+  { name: 'select_joint', ko: '특정 관절 선택', en: 'Select a joint in viewport & Inspector' },
+  { name: 'set_pose_batch', ko: '현재 프레임 다중 관절 일괄 포징', en: 'Apply multi-bone pose at current frame' },
+  { name: 'reset_joint', ko: '특정 관절 또는 전체 포즈 초기화', en: 'Reset one bone or all bones' },
+  { name: 'delete_keyframe', ko: '현재/지정 프레임 키프레임 삭제', en: 'Delete keyframe at frame' },
+  { name: 'configure_physics', ko: '물리 오버레이 표시 및 중력 변경', en: 'Toggle physics overlays & set gravity' },
   { name: 'snap_ballistic_arc', ko: '체공 구간 중력 포물선 자동 보정', en: 'Snap airborne arc to gravity parabola' },
   { name: 'switch_model', ko: '샘플 모델·클립·프리셋 전환', en: 'Switch sample model, clip, or preset' },
   { name: 'control_playback', ko: '재생/일시정지·반복·FPS 제어', en: 'Control playback, loop, and FPS' },
 ];
 
-export const McpModal: React.FC<McpModalProps> = ({ open, connected, lang, onClose }) => {
+export const McpModal: React.FC<McpModalProps> = ({ open, connected, version, lang, onClose }) => {
   const [copied, setCopied] = useState(false);
 
   if (!open) return null;
@@ -66,7 +74,9 @@ export const McpModal: React.FC<McpModalProps> = ({ open, connected, lang, onClo
         <div className="modal-header">
           <div className="modal-title">
             <Cpu size={16} className="brand-icon" />
-            <span>{isKo ? '로컬 MCP 연동 (AI 원격 제어)' : 'Local MCP Server (AI Control)'}</span>
+            <span>
+              {isKo ? `로컬 MCP 연동 (v${version})` : `Local MCP Server (v${version})`}
+            </span>
             <span className={`mcp-dot-badge ${connected ? 'online' : 'offline'}`}>
               {connected
                 ? isKo

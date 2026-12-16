@@ -62,8 +62,9 @@ import {
 } from './components/UpdateModal';
 import { executeMcpTool, McpStudioContext } from './engine/mcpBridgeClient';
 import { Language, TRANSLATIONS } from './i18n';
+import pkg from '../package.json';
 
-const APP_VERSION = '0.1.4';
+const APP_VERSION = pkg.version;
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/cruel-32/mea/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/cruel-32/mea/releases/latest';
 
@@ -1275,6 +1276,7 @@ export const App: React.FC = () => {
       <McpModal
         open={mcpModalOpen}
         connected={mcpConnected}
+        version={APP_VERSION}
         lang={lang}
         onClose={() => setMcpModalOpen(false)}
       />

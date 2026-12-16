@@ -1,7 +1,12 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+
+const PKG_VERSION = JSON.parse(
+  fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+).version;
 
 const BRIDGE_URL = process.env.MEA_STUDIO_URL || 'http://localhost:5180';
 
@@ -40,7 +45,7 @@ function asText(result) {
 
 const server = new McpServer({
   name: 'mea-studio',
-  version: '0.1.4',
+  version: PKG_VERSION,
 });
 
 // 1. get_skeleton
