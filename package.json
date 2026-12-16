@@ -29,6 +29,7 @@
       "package.json"
     ],
     "win": {
+      "signAndEditExecutable": false,
       "target": [
         "nsis",
         "portable"
@@ -36,14 +37,19 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "MEA.Studio.Setup.${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "MEA.Studio.${version}.${ext}"
     },
     "mac": {
       "category": "public.app-category.graphics-design",
       "target": [
         "dmg",
         "zip"
-      ]
+      ],
+      "artifactName": "MEA.Studio-${version}-${arch}.${ext}"
     }
   },
   "dependencies": {
