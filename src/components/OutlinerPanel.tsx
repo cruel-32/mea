@@ -2,7 +2,6 @@ import React from 'react';
 import { Bone, Box, Footprints } from 'lucide-react';
 import { JointMeta, LoadedRig } from '../types/animation';
 import { Translations } from '../i18n';
-import { HelpTip } from './HelpTip';
 
 interface OutlinerPanelProps {
   rig: LoadedRig | null;
@@ -23,11 +22,8 @@ export const OutlinerPanel: React.FC<OutlinerPanelProps> = ({
   if (!rig) {
     return (
       <aside className="panel panel-left" style={style}>
-        <div className="panel-header">
-          <span className="header-with-help">
-            {t.rigOutliner}
-            <HelpTip text={t.help.outliner} />
-          </span>
+        <div className="panel-header" data-help={t.help.outliner}>
+          <span>{t.rigOutliner}</span>
         </div>
         <div className="panel-empty">{t.noRigLoaded}</div>
       </aside>
@@ -71,11 +67,8 @@ export const OutlinerPanel: React.FC<OutlinerPanelProps> = ({
 
   return (
     <aside className="panel panel-left" style={style}>
-      <div className="panel-header">
-        <span className="header-with-help">
-          {t.rigOutliner}
-          <HelpTip text={t.help.outliner} />
-        </span>
+      <div className="panel-header" data-help={t.help.outliner}>
+        <span>{t.rigOutliner}</span>
         <span className="badge">{t.jointsCount(rig.joints.size)}</span>
       </div>
       <div className="rig-meta-banner">

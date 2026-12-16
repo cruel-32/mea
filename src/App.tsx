@@ -2,15 +2,17 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpCircle,
+  Check,
+  ChevronDown,
   Copy,
   Cpu,
   Download,
   FileBox,
   Globe,
+  HelpCircle,
   Languages,
   Minus,
   Move,
-  Orbit,
   Rotate3D,
   Square,
   Upload,
@@ -51,13 +53,13 @@ import { Viewport3D } from './components/Viewport3D';
 import { OutlinerPanel } from './components/OutlinerPanel';
 import { InspectorPanel } from './components/InspectorPanel';
 import { TimelineDock } from './components/TimelineDock';
-import { HelpTip } from './components/HelpTip';
+import { HelpModeOverlay } from './components/HelpModeOverlay';
 import { McpModal } from './components/McpModal';
 import { ReleaseUpdateInfo, UpdateModal } from './components/UpdateModal';
 import { executeMcpTool, McpStudioContext } from './engine/mcpBridgeClient';
 import { Language, TRANSLATIONS } from './i18n';
 
-const APP_VERSION = '0.1.2';
+const APP_VERSION = '0.1.3';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/cruel-32/mea/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/cruel-32/mea/releases/latest';
 
@@ -117,6 +119,8 @@ export const App: React.FC = () => {
   const [mcpConnected, setMcpConnected] = useState<boolean>(false);
   const [mcpModalOpen, setMcpModalOpen] = useState<boolean>(false);
   const [updateModalOpen, setUpdateModalOpen] = useState<boolean>(false);
+  const [helpMode, setHelpMode] = useState<boolean>(false);
+  const [openMenu, setOpenMenu] = useState<'file' | 'view' | 'tools' | null>(null);
   const [isMaximized, setIsMaximized] = useState<boolean>(false);
   const [leftPanelWidth, setLeftPanelWidth] = useState<number>(235);
   const [rightPanelWidth, setRightPanelWidth] = useState<number>(275);
@@ -282,6 +286,25 @@ export const App: React.FC = () => {
     void bridge.isMaximized().then(setIsMaximized);
     return bridge.onMaximizedChange(setIsMaximized);
   }, []);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest?.('.menu-dropdown-wrap')) {
+        setOpenMenu(null);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenu(null);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [openMenu]);
 
   const startResize = useCallback(
     (side: 'left' | 'right', e: React.PointerEvent<HTMLDivElement>) => {
@@ -668,268 +691,319 @@ export const App: React.FC = () => {
 
   return (
     <div className="studio-shell">
-      {/* Top Toolbar */}
+      {/* Top Single-Row Menu & Toolbar */}
       <header className={`top-toolbar ${isElectronMac ? 'electron-mac' : ''}`}>
         <div className="toolbar-brand">
           <Activity size={17} className="brand-icon" />
           <span className="brand-name">MEA Studio</span>
-          <span className="brand-tag">{t.brandTag}</span>
         </div>
 
-        <div className="toolbar-divider" />
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".glb,.gltf"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) handleLoadGlbFile(file);
+            e.target.value = '';
+          }}
+        />
 
-        {/* Transform Mode & Space */}
-        <div className="toolbar-group">
-          <span className="tool-with-help">
+        {/* Classic Desktop Dropdown Menus: File / View / Tools */}
+        <nav className="menubar-group" aria-label="Main Menu">
+          {/* File Menu */}
+          <div className="menu-dropdown-wrap">
             <button
               type="button"
-              className={`tool-btn ${transformMode === 'rotate' ? 'active' : ''}`}
-              onClick={() => setTransformMode('rotate')}
+              className={`menu-trigger ${openMenu === 'file' ? 'open' : ''}`}
+              data-help={lang === 'ko' ? 'GLB 파일 불러오기, 애니메이션 내장 GLB 베이킹 내보내기, JSON 저장 메뉴입니다.' : 'Import GLB, bake & export animated GLB, or save JSON.'}
+              onClick={() => setOpenMenu((m) => (m === 'file' ? null : 'file'))}
             >
-              <Rotate3D size={14} />
-              <span>{t.rotate}</span>
+              <span>{lang === 'ko' ? '파일' : 'File'}</span>
+              <ChevronDown size={12} />
             </button>
-            <HelpTip text={t.help.rotate} />
-          </span>
-
-          <span className="tool-with-help">
-            <button
-              type="button"
-              className={`tool-btn ${transformMode === 'translate' ? 'active' : ''}`}
-              onClick={() => setTransformMode('translate')}
-            >
-              <Move size={14} />
-              <span>{t.move}</span>
-            </button>
-            <HelpTip text={t.help.move} />
-          </span>
-
-          <span className="tool-with-help">
-            <button
-              type="button"
-              className="tool-btn"
-              onClick={() =>
-                setTransformSpace((s) => (s === 'local' ? 'world' : 'local'))
-              }
-            >
-              <Globe size={14} />
-              <span>{transformSpace === 'local' ? t.local : t.world}</span>
-            </button>
-            <HelpTip text={t.help.space} />
-          </span>
-        </div>
-
-        <div className="toolbar-divider" />
-
-        {/* Physics Overlays */}
-        <div className="toolbar-group">
-          <span className="tool-with-help">
-            <button
-              type="button"
-              className={`tool-btn ${physicsSettings.showCoM ? 'active-amber' : ''}`}
-              onClick={() =>
-                setPhysicsSettings((p) => ({ ...p, showCoM: !p.showCoM }))
-              }
-            >
-              <Orbit size={14} />
-              <span>{t.com}</span>
-            </button>
-            <HelpTip text={t.help.com} />
-          </span>
-
-          <span className="tool-with-help">
-            <button
-              type="button"
-              className={`tool-btn ${physicsSettings.showSupportPolygon ? 'active-green' : ''}`}
-              onClick={() =>
-                setPhysicsSettings((p) => ({
-                  ...p,
-                  showSupportPolygon: !p.showSupportPolygon,
-                  showGroundProjection: !p.showGroundProjection,
-                }))
-              }
-            >
-              <span>{t.balance}</span>
-            </button>
-            <HelpTip text={t.help.balance} />
-          </span>
-
-          <span className="tool-with-help">
-            <button
-              type="button"
-              className={`tool-btn ${physicsSettings.showTrajectory ? 'active' : ''}`}
-              onClick={() =>
-                setPhysicsSettings((p) => ({
-                  ...p,
-                  showTrajectory: !p.showTrajectory,
-                  showBallisticGuide: !p.showBallisticGuide,
-                }))
-              }
-            >
-              <span>{t.arcGuide}</span>
-            </button>
-            <HelpTip text={t.help.arcGuide} />
-          </span>
-        </div>
-
-        {/* Pose Presets (for built-in humanoid) */}
-        {rig?.source === 'builtin' && (
-          <>
-            <div className="toolbar-divider" />
-            <div className="toolbar-group">
-              {(
-                [
-                  ['tpose', t.presetTPose],
-                  ['idle', t.presetIdle],
-                  ['crouch', t.presetCrouch],
-                  ['airborne', t.presetAirborne],
-                ] as const
-              ).map(([preset, label]) => (
+            {openMenu === 'file' && (
+              <div className="menu-popover">
                 <button
-                  key={preset}
                   type="button"
-                  className="tool-btn subtle"
-                  onClick={() => handleApplyPreset(preset)}
+                  className="menu-item"
+                  data-help={t.help.importGlb}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    fileInputRef.current?.click();
+                  }}
                 >
-                  {label}
+                  <Upload size={13} />
+                  <span>{t.importGlb}</span>
                 </button>
-              ))}
-            </div>
-          </>
-        )}
+                <button
+                  type="button"
+                  className="menu-item"
+                  disabled={!rig || isExportingGlb}
+                  data-help={t.help.exportGlb}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    void handleExportAnimatedGlb('all');
+                  }}
+                >
+                  <FileBox size={13} />
+                  <span>{isExportingGlb ? t.exportingGlb : t.exportGlb}</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-item"
+                  data-help={t.help.exportJson}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    handleExportJson();
+                  }}
+                >
+                  <Download size={13} />
+                  <span>{t.exportJson}</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* View / Physics Overlay Menu */}
+          <div className="menu-dropdown-wrap">
+            <button
+              type="button"
+              className={`menu-trigger ${openMenu === 'view' ? 'open' : ''}`}
+              data-help={lang === 'ko' ? '무게중심(CoM), 균형 다각형, 중력 포물선 가이드 표시를 켜거나 끕니다.' : 'Toggle CoM, balance polygon, and ballistic arc overlays.'}
+              onClick={() => setOpenMenu((m) => (m === 'view' ? null : 'view'))}
+            >
+              <span>{lang === 'ko' ? '보기' : 'View'}</span>
+              <ChevronDown size={12} />
+            </button>
+            {openMenu === 'view' && (
+              <div className="menu-popover">
+                <button
+                  type="button"
+                  className="menu-item"
+                  data-help={t.help.com}
+                  onClick={() =>
+                    setPhysicsSettings((p) => ({ ...p, showCoM: !p.showCoM }))
+                  }
+                >
+                  <span className="menu-check">{physicsSettings.showCoM && <Check size={12} />}</span>
+                  <span>{t.com}</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-item"
+                  data-help={t.help.balance}
+                  onClick={() =>
+                    setPhysicsSettings((p) => ({
+                      ...p,
+                      showSupportPolygon: !p.showSupportPolygon,
+                      showGroundProjection: !p.showGroundProjection,
+                    }))
+                  }
+                >
+                  <span className="menu-check">
+                    {physicsSettings.showSupportPolygon && <Check size={12} />}
+                  </span>
+                  <span>{t.balance}</span>
+                </button>
+                <button
+                  type="button"
+                  className="menu-item"
+                  data-help={t.help.arcGuide}
+                  onClick={() =>
+                    setPhysicsSettings((p) => ({
+                      ...p,
+                      showTrajectory: !p.showTrajectory,
+                      showBallisticGuide: !p.showBallisticGuide,
+                    }))
+                  }
+                >
+                  <span className="menu-check">
+                    {physicsSettings.showTrajectory && <Check size={12} />}
+                  </span>
+                  <span>{t.arcGuide}</span>
+                </button>
+                {rig?.source === 'builtin' && (
+                  <>
+                    <div className="menu-sep" />
+                    {(
+                      [
+                        ['tpose', t.presetTPose],
+                        ['idle', t.presetIdle],
+                        ['crouch', t.presetCrouch],
+                        ['airborne', t.presetAirborne],
+                      ] as const
+                    ).map(([preset, label]) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        className="menu-item"
+                        onClick={() => {
+                          setOpenMenu(null);
+                          handleApplyPreset(preset);
+                        }}
+                      >
+                        <span className="menu-check" />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Tools Menu (MCP, Update, Language) */}
+          <div className="menu-dropdown-wrap">
+            <button
+              type="button"
+              className={`menu-trigger ${openMenu === 'tools' ? 'open' : ''}`}
+              data-help={lang === 'ko' ? '로컬 MCP AI 연동, 업데이트 확인, 언어(한국어/EN) 설정 메뉴입니다.' : 'Local MCP AI bridge, software updates, and language settings.'}
+              onClick={() => setOpenMenu((m) => (m === 'tools' ? null : 'tools'))}
+            >
+              <span>{lang === 'ko' ? '도구' : 'Tools'}</span>
+              <span className={`mcp-mini-dot ${mcpConnected ? 'online' : 'offline'}`} />
+              <ChevronDown size={12} />
+            </button>
+            {openMenu === 'tools' && (
+              <div className="menu-popover">
+                <button
+                  type="button"
+                  className="menu-item"
+                  data-help={t.help.mcp}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setMcpModalOpen(true);
+                  }}
+                >
+                  <Cpu size={13} />
+                  <span>{lang === 'ko' ? '로컬 MCP 설정' : 'Local MCP Setup'}</span>
+                  <span className={`mcp-mini-dot ${mcpConnected ? 'online' : 'offline'}`} style={{ marginLeft: 'auto' }} />
+                </button>
+                <button
+                  type="button"
+                  className="menu-item"
+                  data-help={t.help.update}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setUpdateModalOpen(true);
+                  }}
+                >
+                  <ArrowUpCircle size={13} />
+                  <span>
+                    {updateInfo.hasUpdate
+                      ? `${t.updateBtn} (${updateInfo.latestVersion})`
+                      : t.updateBtn}
+                  </span>
+                </button>
+                <div className="menu-sep" />
+                <button
+                  type="button"
+                  className="menu-item"
+                  data-help={t.help.language}
+                  onClick={() => {
+                    setLang((prev) => (prev === 'ko' ? 'en' : 'ko'));
+                    setOpenMenu(null);
+                  }}
+                >
+                  <Languages size={13} />
+                  <span>{lang === 'ko' ? '언어 전환: English' : 'Switch Language: 한국어'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </nav>
+
+        <div className="toolbar-divider" />
+
+        {/* Quick Transform Tools (Collapse to icon-only on narrow screens) */}
+        <div className="toolbar-group toolbar-compact-group">
+          <button
+            type="button"
+            className={`tool-btn ${transformMode === 'rotate' ? 'active' : ''}`}
+            data-help={t.help.rotate}
+            title={t.rotate}
+            onClick={() => setTransformMode('rotate')}
+          >
+            <Rotate3D size={14} />
+            <span className="tool-label">{t.rotate}</span>
+          </button>
+          <button
+            type="button"
+            className={`tool-btn ${transformMode === 'translate' ? 'active' : ''}`}
+            data-help={t.help.move}
+            title={t.move}
+            onClick={() => setTransformMode('translate')}
+          >
+            <Move size={14} />
+            <span className="tool-label">{t.move}</span>
+          </button>
+          <button
+            type="button"
+            className="tool-btn"
+            data-help={t.help.space}
+            title={transformSpace === 'local' ? t.local : t.world}
+            onClick={() =>
+              setTransformSpace((s) => (s === 'local' ? 'world' : 'local'))
+            }
+          >
+            <Globe size={14} />
+            <span className="tool-label">{transformSpace === 'local' ? t.local : t.world}</span>
+          </button>
+        </div>
+
+        {/* Sample Model Selector */}
+        <select
+          className="mini-select sample-select"
+          data-help={t.help.modelSwitch}
+          value={selectedSampleId}
+          aria-label={t.sampleModel}
+          onChange={(e) => {
+            const val = e.target.value as SampleModelEntry['id'];
+            if (SAMPLE_MODELS.some((m) => m.id === val)) {
+              void loadSampleModel(val);
+            }
+          }}
+        >
+          {SAMPLE_MODELS.map((m) => (
+            <option key={m.id} value={m.id}>
+              {lang === 'ko' ? m.labelKo : m.labelEn}
+            </option>
+          ))}
+          {selectedSampleId === 'custom' && (
+            <option value="custom">{rig?.name ?? 'Custom GLB'}</option>
+          )}
+        </select>
 
         <div className="toolbar-spacer" />
 
-        {/* Sample Model Selector / Import / Export / MCP / Language */}
-        <div className="toolbar-group">
-          <span className="tool-with-help">
-            <select
-              className="mini-select sample-select"
-              value={selectedSampleId}
-              aria-label={t.sampleModel}
-              onChange={(e) => {
-                const val = e.target.value as SampleModelEntry['id'];
-                if (SAMPLE_MODELS.some((m) => m.id === val)) {
-                  void loadSampleModel(val);
-                }
-              }}
-            >
-              {SAMPLE_MODELS.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {lang === 'ko' ? m.labelKo : m.labelEn}
-                </option>
-              ))}
-              {selectedSampleId === 'custom' && (
-                <option value="custom">{rig?.name ?? 'Custom GLB'}</option>
-              )}
-            </select>
-            <HelpTip text={t.help.modelSwitch} />
-          </span>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".glb,.gltf"
-            style={{ display: 'none' }}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) handleLoadGlbFile(file);
-              e.target.value = '';
-            }}
-          />
-
-          <span className="tool-with-help">
+        {/* Right Utility Controls: Update Alert (if available), Single Global ? Help Button, Window Controls */}
+        <div className="toolbar-group toolbar-right-group">
+          {updateInfo.hasUpdate && (
             <button
               type="button"
-              className="tool-btn primary"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Upload size={14} />
-              <span>{t.importGlb}</span>
-            </button>
-            <HelpTip text={t.help.importGlb} />
-          </span>
-
-          <span className="tool-with-help">
-            <button
-              type="button"
-              className="tool-btn active-amber"
-              disabled={!rig || isExportingGlb}
-              onClick={() => void handleExportAnimatedGlb('all')}
-            >
-              <FileBox size={14} />
-              <span>{isExportingGlb ? t.exportingGlb : t.exportGlb}</span>
-            </button>
-            <HelpTip text={t.help.exportGlb} />
-          </span>
-
-          <span className="tool-with-help">
-            <button
-              type="button"
-              className="tool-btn"
-              onClick={handleExportJson}
-            >
-              <Download size={14} />
-              <span>{t.exportJson}</span>
-            </button>
-            <HelpTip text={t.help.exportJson} />
-          </span>
-        </div>
-
-        <div className="toolbar-divider" />
-
-        <div className="toolbar-group toolbar-group-system">
-          <span className="tool-with-help">
-            <button
-              type="button"
-              className={`tool-btn ${mcpConnected ? 'active-green' : ''}`}
-              onClick={() => setMcpModalOpen(true)}
-            >
-              <Cpu size={14} />
-              <span>{t.mcpBtn}</span>
-              <span className={`mcp-mini-dot ${mcpConnected ? 'online' : 'offline'}`} />
-            </button>
-            <HelpTip text={t.help.mcp} />
-          </span>
-
-          <span className="tool-with-help">
-            <button
-              type="button"
-              className={`tool-btn ${updateInfo.hasUpdate ? 'active-green' : 'subtle'}`}
+              className="tool-btn active-green"
+              data-help={t.help.update}
               onClick={() => setUpdateModalOpen(true)}
             >
               <ArrowUpCircle size={14} />
-              <span>
-                {updateInfo.hasUpdate
-                  ? `${t.updateBtn} ${updateInfo.latestVersion}`
-                  : t.updateBtn}
-              </span>
+              <span className="tool-label">{updateInfo.latestVersion}</span>
             </button>
-            <HelpTip text={t.help.update} />
-          </span>
+          )}
 
-          <div className="toolbar-divider" />
-
-          <span className="tool-with-help">
-            <div className="lang-switcher" role="group" aria-label="Language">
-              <Languages size={13} className="lang-icon" />
-              <button
-                type="button"
-                className={`lang-btn ${lang === 'ko' ? 'active' : ''}`}
-                onClick={() => setLang('ko')}
-              >
-                한국어
-              </button>
-              <button
-                type="button"
-                className={`lang-btn ${lang === 'en' ? 'active' : ''}`}
-                onClick={() => setLang('en')}
-              >
-                EN
-              </button>
-            </div>
-            <HelpTip text={t.help.language} />
-          </span>
+          <button
+            type="button"
+            className={`tool-btn help-mode-btn ${helpMode ? 'active' : ''}`}
+            title={
+              lang === 'ko'
+                ? '도움말 모드 켜기/끄기 (켠 뒤 궁금한 곳에 마우스를 올리세요)'
+                : 'Toggle Help Mode (hover over any control for explanations)'
+            }
+            onClick={() => setHelpMode((h) => !h)}
+          >
+            <HelpCircle size={15} />
+          </button>
 
           {isElectronWin && (
             <div className="window-controls" role="group" aria-label="Window Controls">
@@ -1093,6 +1167,12 @@ export const App: React.FC = () => {
         lang={lang}
         onCheckNow={() => void checkForUpdates()}
         onClose={() => setUpdateModalOpen(false)}
+      />
+
+      <HelpModeOverlay
+        active={helpMode}
+        lang={lang}
+        onExit={() => setHelpMode(false)}
       />
     </div>
   );

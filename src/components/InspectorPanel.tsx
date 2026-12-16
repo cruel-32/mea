@@ -7,7 +7,6 @@ import {
   PhysicsSettings,
 } from '../types/animation';
 import { Translations } from '../i18n';
-import { HelpTip } from './HelpTip';
 
 interface InspectorPanelProps {
   rig: LoadedRig | null;
@@ -82,11 +81,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
       <div className="inspector-scroll">
         {/* Physics & Equilibrium Section */}
-        <section className="inspector-section">
+        <section className="inspector-section" data-help={t.help.comAndBalance}>
           <div className="section-title">
             <Activity size={14} />
             <span>{t.comAndBalance}</span>
-            <HelpTip text={t.help.comAndBalance} />
           </div>
 
           {physicsMetrics ? (
@@ -123,10 +121,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             <div className="panel-empty">{t.computingPhysics}</div>
           )}
 
-          <div className="field-row">
-            <label htmlFor="gravity-input" className="label-with-help">
+          <div className="field-row" data-help={t.help.gravity}>
+            <label htmlFor="gravity-input">
               <span>{t.gravityLabel}</span>
-              <HelpTip text={t.help.gravity} />
             </label>
             <input
               id="gravity-input"
@@ -143,27 +140,24 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             />
           </div>
 
-          <div className="action-with-help">
-            <button
-              type="button"
-              className="btn-accent full-width"
-              onClick={onApplyBallisticPhysics}
-            >
-              <Sparkles size={14} />
-              <span>{t.snapBallistic}</span>
-            </button>
-            <HelpTip text={t.help.snapBallistic} />
-          </div>
+          <button
+            type="button"
+            className="btn-accent full-width"
+            data-help={t.help.snapBallistic}
+            onClick={onApplyBallisticPhysics}
+          >
+            <Sparkles size={14} />
+            <span>{t.snapBallistic}</span>
+          </button>
 
           {statusMessage && <div className="status-toast">{statusMessage}</div>}
         </section>
 
         {/* Selected Joint Section */}
-        <section className="inspector-section">
+        <section className="inspector-section" data-help={t.help.selectedJoint}>
           <div className="section-title-row">
             <span className="section-title">
               <span>{t.selectedJoint}</span>
-              <HelpTip text={t.help.selectedJoint} />
             </span>
             {joint && (
               <button
@@ -229,10 +223,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </div>
               ))}
 
-              <div className="field-row" style={{ marginTop: 10 }}>
-                <label htmlFor="mass-input" className="label-with-help">
+              <div className="field-row" style={{ marginTop: 10 }} data-help={t.help.segmentMass}>
+                <label htmlFor="mass-input">
                   <span>{t.segmentMass}</span>
-                  <HelpTip text={t.help.segmentMass} />
                 </label>
                 <input
                   id="mass-input"

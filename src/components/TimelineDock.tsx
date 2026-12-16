@@ -10,7 +10,6 @@ import {
 } from 'lucide-react';
 import { AnimationClipData, InterpolationMode } from '../types/animation';
 import { Translations } from '../i18n';
-import { HelpTip } from './HelpTip';
 
 interface TimelineDockProps {
   clip: AnimationClipData;
@@ -123,17 +122,15 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
         </div>
 
         <div className="ctrl-group">
-          <span className="tool-with-help">
-            <button
-              type="button"
-              className={`btn-key ${hasKeyAtCurrent ? 'has-key' : ''}`}
-              onClick={onSetKeyframe}
-            >
-              <Diamond size={13} />
-              <span>{hasKeyAtCurrent ? t.updateKey : t.setKey}</span>
-            </button>
-            <HelpTip text={t.help.setKey} />
-          </span>
+          <button
+            type="button"
+            className={`btn-key ${hasKeyAtCurrent ? 'has-key' : ''}`}
+            data-help={t.help.setKey}
+            onClick={onSetKeyframe}
+          >
+            <Diamond size={13} />
+            <span>{hasKeyAtCurrent ? t.updateKey : t.setKey}</span>
+          </button>
           <button
             type="button"
             className="btn-icon"
@@ -143,57 +140,48 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
           >
             <Trash2 size={14} />
           </button>
-          <span className="tool-with-help">
-            <label className="toggle-chip">
-              <input type="checkbox" checked={autoKey} onChange={onToggleAutoKey} />
-              <span>{t.autoKey}</span>
-            </label>
-            <HelpTip text={t.help.autoKey} />
-          </span>
+          <label className="toggle-chip" data-help={t.help.autoKey}>
+            <input type="checkbox" checked={autoKey} onChange={onToggleAutoKey} />
+            <span>{t.autoKey}</span>
+          </label>
         </div>
 
         <div className="ctrl-group">
           {availableClips.length > 0 && (
-            <span className="tool-with-help">
-              <select
-                className="mini-select clip-select"
-                value={activeClipIndex}
-                onChange={(e) => onSelectClip(Number(e.target.value))}
-                aria-label={t.clipSelector}
-              >
-                {availableClips.map((c, idx) => (
-                  <option key={`${c.name}-${idx}`} value={idx}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <HelpTip text={t.help.clipSelect} />
-            </span>
+            <select
+              className="mini-select clip-select"
+              data-help={t.help.clipSelect}
+              value={activeClipIndex}
+              onChange={(e) => onSelectClip(Number(e.target.value))}
+              aria-label={t.clipSelector}
+            >
+              {availableClips.map((c, idx) => (
+                <option key={`${c.name}-${idx}`} value={idx}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
           )}
-          <span className="tool-with-help">
-            <select
-              className="mini-select"
-              value={clip.interpolation}
-              onChange={(e) => onChangeInterpolation(e.target.value as InterpolationMode)}
-            >
-              <option value="smooth">{t.interpSmooth}</option>
-              <option value="easeInOut">{t.interpEase}</option>
-              <option value="linear">{t.interpLinear}</option>
-            </select>
-            <HelpTip text={t.help.interpolation} />
-          </span>
-          <span className="tool-with-help">
-            <select
-              className="mini-select"
-              value={clip.fps}
-              onChange={(e) => onChangeFps(Number(e.target.value))}
-            >
-              <option value={24}>{t.fpsLabel(24)}</option>
-              <option value={30}>{t.fpsLabel(30)}</option>
-              <option value={60}>{t.fpsLabel(60)}</option>
-            </select>
-            <HelpTip text={t.help.fps} />
-          </span>
+          <select
+            className="mini-select"
+            data-help={t.help.interpolation}
+            value={clip.interpolation}
+            onChange={(e) => onChangeInterpolation(e.target.value as InterpolationMode)}
+          >
+            <option value="smooth">{t.interpSmooth}</option>
+            <option value="easeInOut">{t.interpEase}</option>
+            <option value="linear">{t.interpLinear}</option>
+          </select>
+          <select
+            className="mini-select"
+            data-help={t.help.fps}
+            value={clip.fps}
+            onChange={(e) => onChangeFps(Number(e.target.value))}
+          >
+            <option value={24}>{t.fpsLabel(24)}</option>
+            <option value={30}>{t.fpsLabel(30)}</option>
+            <option value={60}>{t.fpsLabel(60)}</option>
+          </select>
         </div>
       </div>
 
