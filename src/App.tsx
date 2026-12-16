@@ -55,7 +55,11 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { TimelineDock } from './components/TimelineDock';
 import { HelpModeOverlay } from './components/HelpModeOverlay';
 import { McpModal } from './components/McpModal';
-import { ReleaseUpdateInfo, UpdateModal } from './components/UpdateModal';
+import {
+  DownloadProgressState,
+  ReleaseUpdateInfo,
+  UpdateModal,
+} from './components/UpdateModal';
 import { executeMcpTool, McpStudioContext } from './engine/mcpBridgeClient';
 import { Language, TRANSLATIONS } from './i18n';
 
@@ -134,11 +138,19 @@ export const App: React.FC = () => {
     publishedAt: null,
     releaseUrl: GITHUB_RELEASES_PAGE,
     downloadUrl: GITHUB_RELEASES_PAGE,
+    downloadFilename: 'MEA.Studio.Setup.exe',
     downloadLabel: 'Download Update',
+    hasDirectBinary: false,
     notes: '',
     checked: false,
     checking: false,
     error: null,
+  });
+  const [updateProgress, setUpdateProgress] = useState<DownloadProgressState>({
+    status: 'idle',
+    percent: 0,
+    receivedBytes: 0,
+    totalBytes: 0,
   });
   const [isExportingGlb, setIsExportingGlb] = useState<boolean>(false);
 
@@ -267,9 +279,11 @@ export const App: React.FC = () => {
         publishedAt: rel.published_at || null,
         releaseUrl: rel.html_url || GITHUB_RELEASES_PAGE,
         downloadUrl: preferred?.browser_download_url || rel.html_url || GITHUB_RELEASES_PAGE,
+        downloadFilename: preferred?.name || `MEA.Studio.${latestTag}.exe`,
         downloadLabel: preferred
           ? `${preferred.name}`
           : `${latestTag} Download`,
+        hasDirectBinary: Boolean(preferred?.browser_download_url),
         notes: rel.body || '',
         checked: true,
         checking: false,
@@ -293,7 +307,25 @@ export const App: React.FC = () => {
     const bridge = window.meaWindow;
     if (!bridge?.isElectron) return;
     void bridge.isMaximized().then(setIsMaximized);
-    return bridge.onMaximizedChange(setIsMaximized);
+    const offMax = bridge.onMaximizedChange(setIsMaximized);
+    const offProg = bridge.onUpdateProgress((data) => {
+      setUpdateProgress(data);
+    });
+    return () => {
+      offMax();
+      offProg();
+    };
+  }, []);
+
+  const handleStartInAppUpdate = useCallback(async () => {
+    const bridge = window.meaWindow;
+    if (!bridge?.isElectron || !updateInfo.hasDirectBinary) return;
+    setUpdateProgress({ status: 'downloading', percent: 0, receivedBytes: 0, totalBytes: 0 });
+    await bridge.downloadAndInstallUpdate(updateInfo.downloadUrl, updateInfo.downloadFilename);
+  }, [updateInfo]);
+
+  const handleCancelInAppUpdate = useCallback(() => {
+    void window.meaWindow?.cancelUpdateDownload();
   }, []);
 
   useEffect(() => {
@@ -1250,9 +1282,18 @@ export const App: React.FC = () => {
       <UpdateModal
         open={updateModalOpen}
         info={updateInfo}
+        progress={updateProgress}
+        canInAppInstall={Boolean(window.meaWindow?.isElectron)}
         lang={lang}
         onCheckNow={() => void checkForUpdates()}
-        onClose={() => setUpdateModalOpen(false)}
+        onStartInAppUpdate={() => void handleStartInAppUpdate()}
+        onCancelDownload={handleCancelInAppUpdate}
+        onClose={() => {
+          setUpdateModalOpen(false);
+          if (updateProgress.status !== 'downloading') {
+            setUpdateProgress({ status: 'idle', percent: 0, receivedBytes: 0, totalBytes: 0 });
+          }
+        }}
       />
 
       <HelpModeOverlay

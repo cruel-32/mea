@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { spawn } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -172,6 +173,27 @@ function startEmbeddedServer() {
 
 let mainWindow = null;
 let embeddedServer = null;
+let activeUpdateAbort = null;
+
+function getUpdateTempDir() {
+  return path.join(app.getPath('temp'), 'mea-studio-updates');
+}
+
+function cleanupOldUpdateFiles() {
+  try {
+    const dir = getUpdateTempDir();
+    if (!fs.existsSync(dir)) return;
+    for (const name of fs.readdirSync(dir)) {
+      try {
+        fs.unlinkSync(path.join(dir, name));
+      } catch {
+        // Ignore if installer is still running
+      }
+    }
+  } catch {
+    // Ignore cleanup errors
+  }
+}
 
 async function createWindow() {
   let targetUrl = process.env.MEA_DEV_URL;
@@ -223,6 +245,8 @@ async function createWindow() {
 }
 
 app.whenReady().then(() => {
+  cleanupOldUpdateFiles();
+
   ipcMain.handle('window:minimize', () => {
     mainWindow?.minimize();
   });
@@ -240,6 +264,119 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('window:isMaximized', () => {
     return mainWindow ? mainWindow.isMaximized() : false;
+  });
+
+  ipcMain.handle('update:cancel', () => {
+    if (activeUpdateAbort) {
+      activeUpdateAbort.abort();
+      activeUpdateAbort = null;
+      return true;
+    }
+    return false;
+  });
+
+  ipcMain.handle('update:downloadAndInstall', async (_event, payload) => {
+    const url = String(payload?.url ?? '');
+    const rawName = String(payload?.filename ?? 'MEA.Studio.Update.exe');
+    const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_');
+
+    if (!url || !/^https?:\/\//i.test(url)) {
+      throw new Error('Invalid update download URL');
+    }
+
+    if (activeUpdateAbort) {
+      activeUpdateAbort.abort();
+    }
+    const controller = new AbortController();
+    activeUpdateAbort = controller;
+
+    const sendProgress = (data) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('update:progress', data);
+      }
+    };
+
+    const updateDir = getUpdateTempDir();
+    fs.mkdirSync(updateDir, { recursive: true });
+    const destPath = path.join(updateDir, safeName);
+
+    try {
+      sendProgress({ status: 'downloading', percent: 0, receivedBytes: 0, totalBytes: 0 });
+      const res = await fetch(url, { redirect: 'follow', signal: controller.signal });
+      if (!res.ok || !res.body) {
+        throw new Error(`HTTP ${res.status} while downloading update`);
+      }
+
+      const totalBytes = Number(res.headers.get('content-length') || 0);
+      let receivedBytes = 0;
+      let lastSentAt = 0;
+
+      const fileStream = fs.createWriteStream(destPath);
+      const reader = res.body.getReader();
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          receivedBytes += value.byteLength;
+          fileStream.write(Buffer.from(value));
+
+          const now = Date.now();
+          if (now - lastSentAt >= 120 || (totalBytes > 0 && receivedBytes >= totalBytes)) {
+            lastSentAt = now;
+            const percent = totalBytes > 0 ? Math.min(99, Math.round((receivedBytes / totalBytes) * 100)) : 0;
+            sendProgress({ status: 'downloading', percent, receivedBytes, totalBytes });
+          }
+        }
+      } finally {
+        await new Promise((resolve, reject) => {
+          fileStream.end((err) => (err ? reject(err) : resolve()));
+        });
+      }
+
+      activeUpdateAbort = null;
+      sendProgress({ status: 'launching', percent: 100, receivedBytes, totalBytes });
+
+      // Launch downloaded installer/executable, schedule temp file cleanup after exit, and quit current app
+      if (process.platform === 'win32') {
+        const escaped = destPath.replace(/'/g, "''");
+        const psCmd = `Start-Process -FilePath '${escaped}' -Wait; Remove-Item -LiteralPath '${escaped}' -Force -ErrorAction SilentlyContinue`;
+        const child = spawn(
+          'powershell.exe',
+          ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psCmd],
+          { detached: true, stdio: 'ignore' }
+        );
+        child.unref();
+      } else {
+        await shell.openPath(destPath);
+      }
+
+      setTimeout(() => {
+        if (embeddedServer) {
+          embeddedServer.close();
+          embeddedServer = null;
+        }
+        app.quit();
+      }, 450);
+
+      return { ok: true, filePath: destPath };
+    } catch (err) {
+      activeUpdateAbort = null;
+      try {
+        if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
+      } catch {
+        // ignore cleanup error
+      }
+      const isAbort = err && err.name === 'AbortError';
+      sendProgress({
+        status: isAbort ? 'cancelled' : 'error',
+        percent: 0,
+        receivedBytes: 0,
+        totalBytes: 0,
+        error: isAbort ? 'Cancelled' : String(err?.message || err),
+      });
+      return { ok: false, cancelled: isAbort, error: String(err?.message || err) };
+    }
   });
 
   void createWindow();

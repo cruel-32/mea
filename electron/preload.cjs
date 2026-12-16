@@ -12,4 +12,12 @@ contextBridge.exposeInMainWorld('meaWindow', {
     ipcRenderer.on('window:maximized-changed', listener);
     return () => ipcRenderer.removeListener('window:maximized-changed', listener);
   },
+  downloadAndInstallUpdate: (url, filename) =>
+    ipcRenderer.invoke('update:downloadAndInstall', { url, filename }),
+  cancelUpdateDownload: () => ipcRenderer.invoke('update:cancel'),
+  onUpdateProgress: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('update:progress', listener);
+    return () => ipcRenderer.removeListener('update:progress', listener);
+  },
 });

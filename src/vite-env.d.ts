@@ -10,6 +10,14 @@ declare module '*.json?url' {
   export default src;
 }
 
+interface UpdateProgressPayload {
+  status: 'idle' | 'downloading' | 'launching' | 'cancelled' | 'error';
+  percent: number;
+  receivedBytes: number;
+  totalBytes: number;
+  error?: string;
+}
+
 interface MeaWindowBridge {
   isElectron: boolean;
   platform: string;
@@ -18,6 +26,12 @@ interface MeaWindowBridge {
   close: () => Promise<void>;
   isMaximized: () => Promise<boolean>;
   onMaximizedChange: (cb: (isMax: boolean) => void) => () => void;
+  downloadAndInstallUpdate: (
+    url: string,
+    filename: string
+  ) => Promise<{ ok: boolean; cancelled?: boolean; filePath?: string; error?: string }>;
+  cancelUpdateDownload: () => Promise<boolean>;
+  onUpdateProgress: (cb: (data: UpdateProgressPayload) => void) => () => void;
 }
 
 interface Window {

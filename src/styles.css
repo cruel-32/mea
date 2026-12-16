@@ -1417,3 +1417,49 @@ select option:hover {
     max-width: 120px;
   }
 }
+
+/* In-App Update Download Progress Bar */
+.update-progress-panel {
+  background: var(--bg-root);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.update-progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--text-primary);
+}
+
+.update-progress-head strong {
+  color: var(--accent-cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.update-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 99px;
+  background: #1e293b;
+  overflow: hidden;
+}
+
+.update-progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #2563eb, #38bdf8);
+  transition: width 0.15s ease-out;
+}
+
+.update-progress-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
