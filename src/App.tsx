@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  ArrowUpCircle,
   Cpu,
   Download,
   FileBox,
@@ -48,8 +49,28 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { TimelineDock } from './components/TimelineDock';
 import { HelpTip } from './components/HelpTip';
 import { McpModal } from './components/McpModal';
+import { ReleaseUpdateInfo, UpdateModal } from './components/UpdateModal';
 import { executeMcpTool, McpStudioContext } from './engine/mcpBridgeClient';
 import { Language, TRANSLATIONS } from './i18n';
+
+const APP_VERSION = '0.1.0';
+const GITHUB_RELEASES_API = 'https://api.github.com/repos/cruel-32/mea/releases/latest';
+const GITHUB_RELEASES_PAGE = 'https://github.com/cruel-32/mea/releases/latest';
+
+function isNewerSemver(latestTag: string, current: string): boolean {
+  const parse = (v: string) =>
+    v
+      .replace(/^v/i, '')
+      .split('.')
+      .map((n) => parseInt(n, 10) || 0);
+  const a = parse(latestTag);
+  const b = parse(current);
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] || 0) > (b[i] || 0)) return true;
+    if ((a[i] || 0) < (b[i] || 0)) return false;
+  }
+  return false;
+}
 
 const DEFAULT_PHYSICS_SETTINGS: PhysicsSettings = {
   showCoM: true,
@@ -91,6 +112,20 @@ export const App: React.FC = () => {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [mcpConnected, setMcpConnected] = useState<boolean>(false);
   const [mcpModalOpen, setMcpModalOpen] = useState<boolean>(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState<boolean>(false);
+  const [updateInfo, setUpdateInfo] = useState<ReleaseUpdateInfo>({
+    currentVersion: APP_VERSION,
+    latestVersion: null,
+    hasUpdate: false,
+    publishedAt: null,
+    releaseUrl: GITHUB_RELEASES_PAGE,
+    downloadUrl: GITHUB_RELEASES_PAGE,
+    downloadLabel: 'Download Update',
+    notes: '',
+    checked: false,
+    checking: false,
+    error: null,
+  });
   const [isExportingGlb, setIsExportingGlb] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -168,6 +203,68 @@ export const App: React.FC = () => {
   useEffect(() => {
     void loadSampleModel('office');
   }, [loadSampleModel]);
+
+  const checkForUpdates = useCallback(async () => {
+    setUpdateInfo((prev) => ({ ...prev, checking: true, error: null }));
+    try {
+      const res = await fetch(GITHUB_RELEASES_API);
+      if (res.status === 404) {
+        setUpdateInfo((prev) => ({
+          ...prev,
+          latestVersion: `v${APP_VERSION}`,
+          hasUpdate: false,
+          checked: true,
+          checking: false,
+          error: null,
+        }));
+        return;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rel = (await res.json()) as {
+        tag_name?: string;
+        published_at?: string;
+        html_url?: string;
+        body?: string;
+        assets?: Array<{ name: string; browser_download_url: string }>;
+      };
+
+      const latestTag = rel.tag_name || `v${APP_VERSION}`;
+      const hasUpdate = isNewerSemver(latestTag, APP_VERSION);
+      const isMac = navigator.userAgent.toLowerCase().includes('mac');
+      const assets = Array.isArray(rel.assets) ? rel.assets : [];
+      const preferred = isMac
+        ? assets.find((a) => /\.dmg$/i.test(a.name))
+        : assets.find((a) => /setup.*\.exe$/i.test(a.name)) ||
+          assets.find((a) => /\.exe$/i.test(a.name));
+
+      setUpdateInfo({
+        currentVersion: APP_VERSION,
+        latestVersion: latestTag,
+        hasUpdate,
+        publishedAt: rel.published_at || null,
+        releaseUrl: rel.html_url || GITHUB_RELEASES_PAGE,
+        downloadUrl: preferred?.browser_download_url || rel.html_url || GITHUB_RELEASES_PAGE,
+        downloadLabel: preferred
+          ? `${preferred.name}`
+          : `${latestTag} Download`,
+        notes: rel.body || '',
+        checked: true,
+        checking: false,
+        error: null,
+      });
+    } catch {
+      setUpdateInfo((prev) => ({
+        ...prev,
+        checked: true,
+        checking: false,
+        error: null,
+      }));
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkForUpdates();
+  }, [checkForUpdates]);
 
   const selectClipByIndex = useCallback(
     (idx: number) => {
@@ -742,6 +839,22 @@ export const App: React.FC = () => {
             <HelpTip text={t.help.mcp} />
           </span>
 
+          <span className="tool-with-help">
+            <button
+              type="button"
+              className={`tool-btn ${updateInfo.hasUpdate ? 'active-green' : 'subtle'}`}
+              onClick={() => setUpdateModalOpen(true)}
+            >
+              <ArrowUpCircle size={14} />
+              <span>
+                {updateInfo.hasUpdate
+                  ? `${t.updateBtn} ${updateInfo.latestVersion}`
+                  : t.updateBtn}
+              </span>
+            </button>
+            <HelpTip text={t.help.update} />
+          </span>
+
           <div className="toolbar-divider" />
 
           <span className="tool-with-help">
@@ -862,6 +975,14 @@ export const App: React.FC = () => {
         connected={mcpConnected}
         lang={lang}
         onClose={() => setMcpModalOpen(false)}
+      />
+
+      <UpdateModal
+        open={updateModalOpen}
+        info={updateInfo}
+        lang={lang}
+        onCheckNow={() => void checkForUpdates()}
+        onClose={() => setUpdateModalOpen(false)}
       />
     </div>
   );

@@ -1046,3 +1046,44 @@ body,
   color: #fef3c7;
   font-weight: 600;
 }
+
+/* Update Modal */
+.update-summary-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bg-root);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+.update-ver-label {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+
+.update-ver-num {
+  font-size: 16px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text-primary);
+}
+
+.update-arrow {
+  font-size: 18px;
+  color: var(--accent-cyan);
+}
+
+.update-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.update-actions a {
+  text-decoration: none;
+}

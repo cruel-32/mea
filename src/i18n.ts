@@ -19,6 +19,7 @@ export interface Translations {
   exportingGlb: string;
   exportJson: string;
   mcpBtn: string;
+  updateBtn: string;
   presetTPose: string;
   presetIdle: string;
   presetCrouch: string;
@@ -106,6 +107,7 @@ export interface Translations {
     exportGlb: string;
     exportJson: string;
     mcp: string;
+    update: string;
     language: string;
     outliner: string;
     comAndBalance: string;
@@ -139,6 +141,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     exportingGlb: 'GLB 생성 중...',
     exportJson: 'JSON 저장',
     mcpBtn: 'MCP',
+    updateBtn: '업데이트',
     presetTPose: 'T-포즈',
     presetIdle: '대기',
     presetCrouch: '웅크리기',
@@ -236,6 +239,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         '현재 타임라인에 만든 모든 키프레임 애니메이션 데이터를 JSON 파일로 다운로드합니다.',
       mcp:
         '로컬 MCP 서버 연결 상태를 확인하고 AI 에이전트가 이 앱의 관절·포즈·타임라인을 직접 제어할 수 있는 설정 방법을 봅니다.',
+      update:
+        'GitHub 최신 릴리스 버전을 확인하고 새 버전이 있을 때 현재 OS(Windows/macOS)용 설치 파일을 원클릭으로 다운로드합니다.',
       language: '화면의 모든 메뉴와 도움말 언어를 한국어 / 영어로 전환합니다.',
       outliner:
         '캐릭터를 이루는 모든 뼈대(관절) 계층 목록입니다. 클릭해서 원하는 관절을 쉽게 선택할 수 있습니다.',
@@ -276,6 +281,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     exportingGlb: 'Exporting...',
     exportJson: 'Export JSON',
     mcpBtn: 'MCP',
+    updateBtn: 'Update',
     presetTPose: 'T-Pose',
     presetIdle: 'Idle',
     presetCrouch: 'Crouch',
@@ -372,6 +378,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Download all timeline keyframes and physics metadata as a portable JSON file.',
       mcp:
         'View local MCP server bridge status and copy the JSON config to let an AI agent control poses, keyframes, and physics.',
+      update:
+        'Check GitHub Releases for newer versions and download the latest Windows/macOS installer in one click.',
       language: 'Switch all UI labels and beginner tooltips between Korean and English.',
       outliner:
         'Hierarchical list of all bones in the loaded rig. Click any bone to select it.',
